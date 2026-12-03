@@ -4,7 +4,7 @@
 
 ## 🔗 Truy cập nhanh
 * 🌐 **Dùng thử trực tiếp (Live Demo):** [Mở ứng dụng Web](https://nqnhung.github.io/test_AI_do_danh_sach)
-* 📄 **Tài liệu đặc tả yêu cầu (SRS v1.0):** [Xem chi tiết SRS_Do_Danh_Sach_Ho_So.md](./SRS_Do_Danh_Sach_Ho_So.md) | [Bản PDF](./srs_dodanhsachAI.pdf)
+* 📄 **Tài liệu đặc tả yêu cầu (SRS v1.0):** [Xem chi tiết SRS_Do_Danh_Sach_Ho_So.md](./docs/SRS_Do_Danh_Sach_Ho_So.md) | [Bản PDF](./srs_dodanhsachAI.pdf)
 * 📐 **File nguồn sơ đồ quy trình:** [quytrinh_dodanhsachAI.drawio](./quytrinh_dodanhsachAI.drawio)
 
 ---
