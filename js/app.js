@@ -350,6 +350,26 @@ document.addEventListener('keydown',e=>{
   }
 });
 
+// --- XÓA DỮ LIỆU PHIÊN LÀM VIỆC ---
+document.getElementById('btnClearSession')?.addEventListener('click', () => {
+  // 1. Hiện hộp thoại hỏi xác nhận để tránh bấm nhầm mất dữ liệu
+  const xacNhan = confirm('Bạn có chắc chắn muốn xóa toàn bộ dữ liệu phiên làm việc hiện tại không?');
+  if (!xacNhan) return;
+
+  // 2. Xóa các biến lưu trạng thái trên RAM (dựa theo biến trong app.js của bạn)
+  if (typeof foundRows !== 'undefined') foundRows.clear();
+  if (typeof mgrPaintingRows !== 'undefined') mgrPaintingRows.clear();
+  if (typeof nameEntries !== 'undefined') nameEntries.length = 0;
+
+  // 3. Xóa bộ nhớ lưu trữ cục bộ của trình duyệt (nếu web có dùng localStorage/sessionStorage để tự lưu)
+  localStorage.clear();
+  sessionStorage.clear();
+
+  // 4. Tải lại trang để giao diện sạch sẽ hoàn toàn như mới mở
+  location.reload();
+});
+
+
 // === LƯU / TẢI ===
 function save(){
   try{
