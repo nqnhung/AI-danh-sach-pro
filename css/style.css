@@ -310,24 +310,20 @@ table.excel-table td.is-mgr-painting{
 .ai-quick{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--bd-soft);background:var(--bg)}
 .ai-quick button{padding:4px 8px;font-size:12px;background:var(--card);color:var(--tx);border:1px solid var(--bd)}
 .ai-input{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--bd-soft)}
-
-
-.btn-noel-ai {
-  background: linear-gradient(135deg, #16a34a, #15803d) !important;
-  color: #ffffff !important;
-  font-weight: 600 !important;
-  border-radius: 999px !important;
-  padding: 6px 14px !important;
-  border: 1px solid #86efac !important;
-  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.35);
-  transition: all 0.2s ease;
+.btn-noel-ai{
+  background:linear-gradient(135deg,#16a34a,#15803d) !important;
+  color:#fff !important;
+  border-radius:999px !important;
+  padding:6px 14px !important;
+  border:1px solid #86efac !important;
+  box-shadow:0 2px 8px rgba(22,163,74,.35);
+  transition:all .2s ease;
 }
-.btn-noel-ai:hover {
-  background: linear-gradient(135deg, #22c55e, #16a34a) !important;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.5);
+.btn-noel-ai:hover{
+  background:linear-gradient(135deg,#22c55e,#16a34a) !important;
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(22,163,74,.5);
 }
-
 @keyframes pulseDot{
   0%,100%{transform:scale(1);opacity:1}
   50%{transform:scale(1.15);opacity:.7}

@@ -100,14 +100,48 @@ function sendAI() {
   box.scrollTop = box.scrollHeight;
 
   const ql = q.toLowerCase();
-  let ans = "Cảm ơn bạn đã quan tâm! Vui lòng để lại <b>Họ tên + Số điện thoại</b> tại đây, chuyên viên tư vấn của trung tâm sẽ liên hệ hỗ trợ ngay.";
-  if (ql.includes("giá") || ql.includes("học phí") || ql.includes("b1") || ql.includes("b2")) {
-    ans = "<b>Bảng học phí trọn gói hiện tại:</b><br>• Hạng A1: 750.000đ<br>• Hạng B1 (Số tự động): 18.500.000đ<br>• Hạng B2 (Số sàn): 17.900.000đ<br>• Hạng C: 21.000.000đ<br><i>(Đã bao gồm lệ phí thi và xe cảm ứng).</i>";
-  } else if (ql.includes("hồ sơ") || ql.includes("thủ tục")) {
-    ans = "<b>Hồ sơ đăng ký gồm:</b><br>1. Bản sao CCCD (không cần công chứng)<br>2. Giấy khám sức khỏe lái xe theo mẫu quy định<br>3. 06 ảnh thẻ 3x4 nền xanh (hỗ trợ chụp miễn phí tại trung tâm).";
-  } else if (ql.includes("lịch")) {
-    ans = "<b>Lịch khai giảng & sát hạch:</b> Khai giảng khóa mới vào thứ 2 hàng tuần. Kỳ sát hạch gần nhất dự kiến vào ngày <b>15 hàng tháng</b>.";
+const rules = [
+  {
+    keys: ["giá", "học phí", "a1", "a"],
+    ans: `<b>Học phí trọn gói:</b><br>
+• Hạng A1: <b style="color:#d93025">750.000đ</b><br>
+• Hạng B1 (Tự động): <b style="color:#d93025">18.500.000đ</b><br>
+• Hạng B2 (Số sàn): <b style="color:#d93025">17.900.000đ</b><br>
+• Hạng C: <b style="color:#d93025">21.000.000đ</b><br>
+<i>(Gồm lệ phí thi & xe cảm ứng)</i>`
+  },
+  {
+    keys: ["hồ sơ", "thủ tục"],
+    ans: `<b>Hồ sơ gồm:</b><br>
+1. <b style="color:#0056b3">Bản sao CCCD</b> (không cần công chứng)<br>
+2. <b style="color:#0056b3">Giấy khám sức khỏe</b> lái xe<br>
+3. <b style="color:#0056b3">06 ảnh 3x4</b> nền xanh <i style="color:#188038">(chụp miễn phí tại trung tâm)</i>`
+  },
+  {
+    keys: ["lịch"],
+    ans: `<b>Lịch học & thi:</b><br>
+• Khai giảng: <b style="color:#0056b3">Thứ 2 hàng tuần</b><br>
+• Sát hạch: Dự kiến ngày <b style="color:#d93025">15 hàng tháng</b>`
+  },
+  {
+    keys: ["sử dụng"],
+    ans: `<b>Hướng dẫn dùng AI Website:</b><br>
+1. <b>Tra cứu:</b> <b style="color:#0056b3">Nhập Excel</b> ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
+2. <b>Xếp lượt thi</b> cho danh sách đã tô<br>
+3. <b>Tool Kết file</b> ➔ Nạp danh sách điểm sát hạch ➔ <b style="color:#0056b3">Xuất file XML/Excel</b><br>
+4. <b>Dò hồ sơ đơn vị/đầu mối: </b>Nhập Excel</b> ➔ Thêm tên đơn vị/đầu mối ➔ Chọn tên ➔ Tích Chế Độ Nhanh ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
+5. <b>Zalo hỗ trợ:</b> <a href="https://zalo.me" target="_blank" style="color:#d93025; font-weight:bold; text-decoration:none">058.34.888.79</a>`
   }
+]
+
+
+
+
+const matched = rules.find(r => r.keys.some(k => ql.includes(k)));
+let ans = matched 
+  ? matched.ans 
+  : "Vui lòng để lại <b>Họ tên + SĐT</b>, chuyên viên sẽ liên hệ tư vấn ngay ạ!";
+
   setTimeout(() => {
     const botDiv = document.createElement("div");
     botDiv.className = "msg bot";

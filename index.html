@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dò danh sách hồ sơ</title>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 
@@ -115,7 +115,7 @@
           <div class="opts-box">
             <label class="chk" style="margin-top:0">
               <input type="checkbox" id="handsFreeChk">
-              <span><b>Đọc liên tục (Rảnh tay)</b> — tự mở lại mic cho lượt tiếp theo</span>
+              <span><b>Đọc liên tục</b></span>
             </label>
             <div class="row" style="margin-top:8px">
               <span class="mut" style="white-space:nowrap">Âm thanh:</span>
@@ -135,11 +135,10 @@
           <div id="result"></div>
         </div>
 
-        <!-- 2B: GÁN NGƯỜI QUẢN LÝ HỒ SƠ -->
+        <!-- GÁN NGƯỜI QUẢN LÝ HỒ SƠ -->
         <div class="card mgr-card">
           <div class="card-head">
             <h2>Đơn vị / Đầu mối</h2>
-            <span class="mut" style="font-size:12px">Cột kế bên trên Excel</span>
           </div>
 
           <div id="step2Box" class="step2-box hide">
@@ -159,11 +158,11 @@
             </div>
             <label class="chk" style="margin-top:8px">
               <input type="checkbox" id="autoPinChk">
-              <span><b>Chế độ nhanh:</b> Tự điền quản lý đang ghim khi tìm thí sinh</span>
+              <span><b>Chế độ nhanh</b></span>
             </label>
             <label class="chk" style="margin-top:6px">
               <input type="checkbox" id="autoMicStep2" checked>
-              <span>Tự bật mic đọc Người quản lý ở Bước 2 (khi dùng Mic)</span>
+              <span>Tự bật MIC hỏi hồ sơ của đơn vị nào ở Bước 2</span>
             </label>
           </div>
 
@@ -186,7 +185,7 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>4. Tên còn thiếu &amp; Xuất file</h2>
+            <h2>Tên còn thiếu &amp; Xuất file</h2>
           </div>
           <ul id="missList"></ul>
           <p class="mut" id="missEmpty">Chưa có tên nào thiếu.</p>
@@ -205,7 +204,7 @@
 
         <div class="card">
           <div class="card-head">
-            <h2>5. Lịch sử dò</h2>
+            <h2>Lịch sử dò</h2>
           </div>
           <ul id="logList"></ul>
           <p class="mut" id="logEmpty">Chưa dò tên nào.</p>
@@ -225,7 +224,7 @@
           </div>
         </div>
 
-        <!-- THẺ ĐỐI CHIẾU NHANH (SPOTLIGHT CARD) -->
+        <!-- THẺ ĐỐI CHIẾU NHANH -->
         <div id="spotlightCard" class="spotlight hide">
           <div class="spotlight-top">
             <div>
@@ -270,22 +269,23 @@
   </main>
 
   <!-- AI TƯ VẤN (FLOATING CHAT) -->
-  <button class="ai-fab" onclick="toggleChat()">Hỗ trợ tư vấn</button>
+  <button class="ai-fab" onclick="toggleChat()">CHAT VỚI TÔI</button>
   <div id="aiChatBox" class="ai-box hide">
     <div class="ai-head">
       <span>Hỗ trợ tư vấn hồ sơ</span>
       <button onclick="toggleChat()" style="background:transparent;padding:2px 6px;color:#fff">✕</button>
     </div>
     <div class="ai-msgs" id="aiMsgs">
-      <div class="msg bot">Xin chào! Bạn cần tra cứu thông tin về <b>học phí bằng lái</b>,
-        <b>hồ sơ đăng ký</b> hay <b>lịch thi</b>?
+      <div class="msg bot">Xin chào! Bạn cần tra cứu thông tin về?
       </div>
     </div>
     <div class="ai-quick">
-      <button onclick="askAI('Giá thi bằng B1, B2 bao nhiêu?')">Học phí B1/B2</button>
-      <button onclick="askAI('Hồ sơ thi cần chuẩn bị gì?')">Thủ tục hồ sơ</button>
-      <button onclick="askAI('Lịch thi sát hạch gần nhất?')">Lịch thi</button>
-    </div>
+  <button onclick="askAI('Hướng dẫn sử dụng AI Website')">Sử dụng AI Website</button>
+  <button onclick="askAI('Học phí bằng A1, A?')">Học phí A1/A</button>
+  <button onclick="askAI('Thủ tục hồ sơ?')">Thủ tục hồ sơ</button>
+  <button onclick="askAI('Lịch thi gần nhất?')">Lịch thi</button>
+</div>
+
     <div class="ai-input">
       <input type="text" id="aiInput" placeholder="Nhập câu hỏi..."
         onkeydown="if(event.key==='Enter')sendAI()">
@@ -293,8 +293,8 @@
     </div>
   </div>
 
-  <script src="js/app.js"></script>
-  <script src="js/v2-modules.js"></script>
+  <script defer src="js/app.js"></script>
+  <script defer src="js/v2-modules.js"></script>
 </body>
 
 </html>
