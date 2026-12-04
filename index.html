@@ -4,108 +4,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Dò danh sách hồ sơ – Xem Live &amp; Người quản lý</title>
-  <!-- Dùng xlsx-js-style để hỗ trợ tô màu nền và chữ trong file Excel xuất ra -->
+  <title>Dò danh sách hồ sơ</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-  <main>
-    <header class="navbar">
-      <div class="nav-inner">
-        <div class="nav-left">
-          <a href="#" class="nav-logo" onclick="switchTab(1);return false;">
-            <span class="logo-icon">📋</span>
-            <span>SátHạch<b>AI</b></span>
-          </a>
-          <nav class="nav-links">
-            <button id="tabBtn1" class="nav-item active" onclick="switchTab(1)">Dò danh sách</button>
-            <button id="tabBtn2" class="nav-item" onclick="switchTab(2)">Xếp lượt thi</button>
-            <button id="tabBtn3" class="nav-item" onclick="switchTab(3)">Tool Kết File</button>
-            <button class="nav-item" onclick="toggleChat()">AI Tư vấn ▾</button>
-          </nav>
-        </div>
+  <header class="navbar">
+    <div class="nav-inner">
+      <div class="nav-left">
+        <a href="#" class="nav-logo" onclick="switchTab(1);return false;">
+          <span class="logo-mark">AI</span>
+          <span>Nhungvippro</span>
+        </a>
+        <nav class="nav-links">
+          <button id="tabBtn1" class="nav-item active" onclick="switchTab(1)">Dò danh sách</button>
+          <button id="tabBtn2" class="nav-item" onclick="switchTab(2)">Xếp lượt thi</button>
+          <button id="tabBtn3" class="nav-item" onclick="switchTab(3)">Tool Kết File</button>
+          <button class="nav-item btn-noel-ai" onclick="toggleChat()">🎅 TÔI SẼ GIÚP BẠN</button>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <span id="fileBadge" class="file-badge hide"></span>
+        <button id="themeBtn" class="btn-ghost" title="Đổi giao diện Sáng / Tối">🌗 <b>Giao diện</b></button>
+      </div>
+    </div>
+  </header>
 
-        <div class="nav-right">
-          <a href="https://github.com" target="_blank" class="nav-link-txt">GitHub</a>
-          <button id="themeBtn" class="sec" style="padding:7px 12px;border-radius:99px"
-            title="Đổi giao diện Sáng / Tối">🌓 Giao diện</button>
+  <main class="app-shell">
+    <div id="tab2HeadingWrap" class="tab-heading hide">
+      <h1 id="pageMainTitle">Điều phối &amp; Xếp lượt thi</h1>
+    </div>
+
+    <!-- TAB 2: ĐIỀU PHỐI & XẾP LƯỢT THI -->
+    <div id="viewTab2" class="hide">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap">
+          <div>
+            <strong style="font-size:15px">Điều phối Phòng thi &amp; Xe sát hạch</strong>
+            <div class="mut">Tự động lấy danh sách thí sinh <b>Đã tô</b> từ Tab 1 để phân bổ lượt thi</div>
+          </div>
+          <div class="row">
+            <button onclick="autoAssignQueue()">Xếp lượt tự động</button>
+            <button class="sec" onclick="resetQueue()">Làm mới</button>
+          </div>
         </div>
       </div>
-    </header>
+      <div class="queue-grid" id="queueRooms"></div>
+    </div>
 
-    <main>
-  <div style="text-align:center; margin: 20px auto 26px; max-width: 720px;">
-    <h1 id="pageMainTitle" style="font-size:24px; margin:0 0 6px; display:inline-flex; align-items:center; justify-content:center; gap:10px;">
-      TRA CỨU HỒ SƠ <span class="brand-badge">Nhungvippro</span>
-    </h1>
-  </div>
-
-
-     <!-- TAB 2: ĐIỀU PHỐI & XẾP LƯỢT THI -->
-  <div id="viewTab2" class="hide" style="margin-top: 24px;">
-    <div class="card">
-      <div class="row" style="justify-content:space-between;flex-wrap:wrap">
-        <div>
-          <strong style="font-size:16px">Điều phối Phòng thi &amp; Xe sát hạch</strong>
-          <div class="mut">Tự động lấy danh sách thí sinh <b>Đã tô</b> từ Tab 1 để phân bổ lượt thi</div>
+    <!-- TAB 3: TOOL KẾT FILE -->
+    <div id="viewTab3" class="hide">
+      <div class="card">
+        <div class="card-head">
+          <h2>Tool Kết File</h2>
+        </div>
+        <div class="row" style="margin:12px 0">
+          <span class="mut">Chức năng xử lý file và kết xuất dữ liệu sẽ được cung cấp trong phiên bản tiếp theo.</span>
         </div>
         <div class="row">
-          <button onclick="autoAssignQueue()">⚡ Xếp lượt tự động</button>
-          <button class="sec" onclick="resetQueue()">Làm mới</button>
+          <button class="btn-ghost" style="width:100%">Chọn file cần kết</button>
+          <button class="sec" style="width:100%">Kết xuất báo cáo</button>
         </div>
+        <div id="fileResult3" class="mut" style="margin-top:12px;"></div>
       </div>
     </div>
-    <div class="queue-grid" id="queueRooms"></div>
-  </div>
 
-
-    <!-- AI TƯ VẤN KHÁCH HÀNG (FLOATING CHAT) -->
-    <button class="ai-fab" onclick="toggleChat()">💬 AI Tư vấn học phí</button>
-    <div id="aiChatBox" class="ai-box hide">
-      <div class="ai-head">
-        <span>🤖 Trợ lý Tư vấn Sát hạch</span>
-        <button onclick="toggleChat()" style="background:transparent;padding:2px 6px;color:#fff">✕</button>
-      </div>
-      <div class="ai-msgs" id="aiMsgs">
-        <div class="msg bot">Xin chào! Tôi là trợ lý AI của Trung tâm Sát hạch. Bạn cần hỏi về <b>học phí bằng lái</b>,
-          <b>hồ sơ đăng ký</b> hay <b>lịch thi</b>?
-        </div>
-      </div>
-      <div class="ai-quick">
-        <button onclick="askAI('Giá thi bằng B1, B2 bao nhiêu?')">💰 Học phí B1/B2</button>
-        <button onclick="askAI('Hồ sơ thi cần chuẩn bị gì?')">📄 Thủ tục hồ sơ</button>
-        <button onclick="askAI('Lịch thi sát hạch gần nhất?')">📅 Lịch thi</button>
-      </div>
-      <div class="ai-input">
-        <input type="text" id="aiInput" placeholder="Nhập câu hỏi của bạn..."
-          onkeydown="if(event.key==='Enter')sendAI()">
-        <button onclick="sendAI()">Gửi</button>
-      </div>
-    </div>
-    </div>
+    <!-- TAB 1: WORKSPACE CHÍNH -->
     <div class="workspace">
       <!-- CỘT TRÁI: ĐIỀU KHIỂN & DÒ TÊN -->
       <div class="left-pane">
         <div class="stats">
           <div><b id="sList">0</b><span class="mut">Hồ sơ</span></div>
-          <div><b id="sOk">0</b><span class="mut">Đã tô (Có)</span></div>
-          <div><b id="sMgr">0</b><span class="mut">Có quản lý</span></div>
+          <div><b id="sOk">0</b><span class="mut">Đã tô</span></div>
+          <div><b id="sMgr">0</b><span class="mut">Có QL</span></div>
           <div><b id="sMiss">0</b><span class="mut">Thiếu</span></div>
         </div>
 
         <div class="card">
-          <h2>1. Import danh sách (Excel)</h2>
-          <button class="btn-cta" onclick="switchTab(1);document.getElementById('file').click()">+ Nhập Excel</button>
-          <input type="file" id="file" accept=".xlsx,.xls,.csv">
+          <div class="card-head">
+            <h2>Tra Cứu Danh Sách <br> Thi Sát Hạch</h2>
+            <button type="button" class="btn-sm" onclick="document.getElementById('file').click()">+ Nhập Excel / CSV</button>
+          </div>
+          <input type="file" id="file" accept=".xlsx,.xls,.csv" class="hide">
+          <p id="noFileHint" class="mut" style="margin:0">Chọn file .xlsx, .xls hoặc .csv để bắt đầu đối chiếu.</p>
           <div id="cfg" class="hide">
-            <div class="row" style="margin-top:10px">
+            <div class="row" style="margin-top:8px">
               <select id="col" title="Chọn cột chứa Họ tên thí sinh"></select>
-              <select id="hdrCount" title="Số dòng tiêu đề cần bỏ qua" style="max-width:170px">
+              <select id="hdrCount" title="Số dòng tiêu đề cần bỏ qua" style="max-width:165px">
                 <option value="0">Không có tiêu đề</option>
-                <option value="1">Bỏ qua 1 dòng đầu</option>
-                <option value="2" selected>Bỏ qua 2 dòng đầu</option>
+                <option value="1">Bỏ qua 1 dòng</option>
+                <option value="2" selected>Bỏ qua 2 dòng</option>
               </select>
             </div>
             <p class="mut" id="prev" style="margin:8px 0 0"></p>
@@ -113,96 +102,111 @@
         </div>
 
         <div class="card">
-          <h2>
-            <span>2. Đọc hoặc gõ tên</span>
-            <span id="inputModeTag" class="tag ok">Bước 1: Tên thí sinh</span>
-          </h2>
+          <div class="card-head">
+            <h2>Đọc hoặc gõ tên</h2>
+          </div>
           <div class="row">
-            <input type="text" id="q" placeholder="VD: TRẦN QUANG MINH (hoặc Minh - Anh Tuấn)" autocomplete="off">
+            <input type="text" id="q" placeholder="VD: Trần Quang Minh (hoặc Minh - Anh Tuấn)" autocomplete="off">
             <button id="go">Dò</button>
-            <button id="mic" class="mic" title="Nói tên thí sinh / người quản lý">🎤</button>
+            <button id="mic" class="mic" title="Nói tên (F2)">🎤</button>
+            <button id="undoBtn" class="sec" title="Hoàn tác thao tác vừa rồi (Ctrl+Z)" disabled>Hoàn tác</button>
           </div>
-          <label class="chk"><input type="checkbox" id="voice" checked> Đọc kết quả bằng giọng nói</label>
-          <div class="row" id="vrow" style="margin-top:8px">
-            <select id="vsel"></select>
-            <button id="vtest" class="sec">Nghe thử</button>
+
+          <div class="opts-box">
+            <label class="chk" style="margin-top:0">
+              <input type="checkbox" id="handsFreeChk">
+              <span><b>Đọc liên tục (Rảnh tay)</b> — tự mở lại mic cho lượt tiếp theo</span>
+            </label>
+            <div class="row" style="margin-top:8px">
+              <span class="mut" style="white-space:nowrap">Âm thanh:</span>
+              <select id="soundMode" style="padding:7px 10px;font-size:13.5px">
+                <option value="beep">Âm báo nhanh (Ting / Bíp)</option>
+                <option value="voice">Đọc giọng nói tiếng Việt</option>
+                <option value="mute">Im lặng</option>
+              </select>
+            </div>
+            <div class="row hide" id="vrow" style="margin-top:8px">
+              <select id="vsel" style="padding:7px 10px;font-size:13.5px"></select>
+              <button id="vtest" class="sec" style="padding:7px 10px;font-size:13px">Nghe thử</button>
+            </div>
           </div>
+
           <div id="msg" class="mut" style="margin-top:8px"></div>
           <div id="result"></div>
         </div>
 
         <!-- 2B: GÁN NGƯỜI QUẢN LÝ HỒ SƠ -->
         <div class="card mgr-card">
-          <h2>
-            <span>👤 2B. Người quản lý hồ sơ</span>
-            <span class="mut" style="text-transform:none;letter-spacing:0">Cột kế bên trên Excel</span>
-          </h2>
+          <div class="card-head">
+            <h2>Đơn vị / Đầu mối</h2>
+            <span class="mut" style="font-size:12px">Cột kế bên trên Excel</span>
+          </div>
 
-          <!-- Trạng thái chờ đọc người quản lý ở bước 2 -->
           <div id="step2Box" class="step2-box hide">
-            <span>⏳ Đang chờ tên <b>Người quản lý</b> cho hồ sơ:</span>
+            <span>Đang chờ tên <b>Người quản lý</b> cho:</span>
             <strong id="step2Target">—</strong>
             <div class="row" style="margin-top:8px;flex-wrap:wrap">
-              <span class="mut" style="color:inherit">Đọc/gõ vào ô trên hoặc bấm nhanh bên dưới</span>
-              <button id="skipMgrBtn" class="sec" style="padding:4px 10px;font-size:12px;margin-left:auto">Bỏ
-                qua</button>
+              <span class="mut" style="color:inherit">Đọc, gõ ở trên hoặc bấm nút nhanh bên dưới</span>
+              <button id="skipMgrBtn" class="sec" style="padding:4px 10px;font-size:12px;margin-left:auto">Bỏ qua</button>
             </div>
           </div>
 
-          <!-- Chế độ tối ưu: Ghim người quản lý -->
           <div id="pinBox" class="pin-box">
             <div class="row">
-              <input type="text" id="pinnedMgrInput" placeholder="Tên người quản lý đang ghim (VD: Anh Tuấn)"
+              <input type="text" id="pinnedMgrInput" placeholder="Tên người quản lý đang ghim..."
                 style="padding:8px 10px;font-size:14px">
               <button id="pinToggleBtn" class="mgr-btn" style="padding:8px 12px;font-size:13px">Ghim</button>
             </div>
             <label class="chk" style="margin-top:8px">
               <input type="checkbox" id="autoPinChk">
-              <span><b>Chế độ nhanh:</b> Tự điền người đang ghim (khỏi đọc lần 2)</span>
+              <span><b>Chế độ nhanh:</b> Tự điền quản lý đang ghim khi tìm thí sinh</span>
             </label>
             <label class="chk" style="margin-top:6px">
               <input type="checkbox" id="autoMicStep2" checked>
-              <span>Tự bật micro đọc Người quản lý sau khi tô (khi dùng 🎤)</span>
+              <span>Tự bật mic đọc Người quản lý ở Bước 2 (khi dùng Mic)</span>
             </label>
           </div>
 
-          <!-- Nút chọn nhanh người quản lý hay dùng -->
           <div>
             <div class="row" style="justify-content:space-between">
-              <span class="mut" style="font-weight:600">Chọn nhanh người quản lý (1 chạm):</span>
-              <button id="addQuickMgrBtn" class="sec" style="padding:3px 9px;font-size:12px">+ Thêm tên</button>
+              <span class="mut" style="font-weight:600">Chọn nhanh người quản lý:</span>
+              <button id="addQuickMgrBtn" class="sec" style="padding:3px 9px;font-size:12px">+ Thêm</button>
             </div>
             <div id="quickMgrChips" class="chips"></div>
             <p id="quickMgrEmpty" class="mut" style="margin:6px 0 0;font-size:12.5px">
-              Chưa có người quản lý nào. Nhập ở bước 2 hoặc bấm "+ Thêm tên" để tạo nút chọn nhanh.
+              Bấm "+ Thêm" để tạo nút chọn nhanh.
             </p>
           </div>
 
           <div id="mgrSummaryWrap" class="hide" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)">
-            <span class="mut" style="font-weight:600">Tổng hợp theo người quản lý:</span>
+            <span class="mut" style="font-weight:600">Phân bổ theo người quản lý:</span>
             <div id="mgrSummary" class="chips" style="margin-top:6px"></div>
           </div>
         </div>
 
         <div class="card">
-          <h2>3. Tên còn thiếu &amp; Xuất file</h2>
+          <div class="card-head">
+            <h2>4. Tên còn thiếu &amp; Xuất file</h2>
+          </div>
           <ul id="missList"></ul>
           <p class="mut" id="missEmpty">Chưa có tên nào thiếu.</p>
 
-          <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+          <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
             <button id="expChecked" class="btn-yellow" style="flex:1"
               title="Xuất lại danh sách gốc kèm bôi vàng thí sinh và cột Người quản lý">
-              Xuất DS gốc <br> (Bôi vàng + QL)
+              Xuất DS gốc (Bôi vàng + QL)
             </button>
-            <button id="exp" style="flex:1" title="Xuất danh sách các tên bị thiếu">
-              📋 DS thiếu
+            <button id="exp" class="sec" title="Xuất danh sách các tên bị thiếu">
+              Xuất DS thiếu
             </button>
             <button id="reset" class="sec">Làm lại</button>
           </div>
         </div>
 
         <div class="card">
-          <h2>Lịch sử dò</h2>
+          <div class="card-head">
+            <h2>5. Lịch sử dò</h2>
+          </div>
           <ul id="logList"></ul>
           <p class="mut" id="logEmpty">Chưa dò tên nào.</p>
         </div>
@@ -213,30 +217,40 @@
         <div class="live-head">
           <div class="live-title">
             <span id="liveDot" class="live-dot"></span>
-            <span>Xem Live Bảng Excel</span>
+            <span>Bảng đối chiếu trực tiếp</span>
           </div>
           <div class="row">
             <span class="mut" id="liveCountHint">Chưa có bảng</span>
-            <button id="liveExpBtn" class="btn-yellow" style="padding:6px 10px;font-size:12.5px">⬇ Xuất file đã
-              tô</button>
+            <button id="liveExpBtn" class="btn-yellow" style="padding:6px 12px;font-size:13px">Xuất Excel</button>
           </div>
         </div>
 
+        <!-- THẺ ĐỐI CHIẾU NHANH (SPOTLIGHT CARD) -->
+        <div id="spotlightCard" class="spotlight hide">
+          <div class="spotlight-top">
+            <div>
+              <span class="spotlight-label">Đang đối chiếu · <span id="spotRow">Dòng —</span></span>
+              <div id="spotName" class="spotlight-name">—</div>
+            </div>
+            <span id="spotMgrBadge" class="spotlight-mgr hide"></span>
+          </div>
+          <div id="spotMeta" class="spotlight-meta"></div>
+        </div>
+
         <div id="liveBanner" class="live-banner">
-          <span id="liveBannerText">Import file Excel ở cột bên trái để xem bảng trực tiếp tại đây.</span>
-          <span id="livePaintBadge" class="badge-paint hide">🖌️ ĐANG TÔ...</span>
+          <span id="liveBannerText">Nhập file Excel ở cột bên trái để hiển thị bảng trực tiếp tại đây.</span>
+          <span id="livePaintBadge" class="badge-paint hide">ĐANG TÔ</span>
         </div>
 
         <div class="progress-wrap">
           <div class="progress-track">
             <div id="liveProgressBar" class="progress-fill"></div>
           </div>
-          <span id="liveProgressText" class="mut" style="min-width:86px;text-align:right;font-weight:600">0 / 0
-            (0%)</span>
+          <span id="liveProgressText" class="mut" style="min-width:88px;text-align:right;font-weight:600">0 / 0 (0%)</span>
         </div>
 
         <div class="live-toolbar">
-          <input type="text" id="liveSearch" placeholder="Tìm nhanh thí sinh hoặc người quản lý...">
+          <input type="text" id="liveSearch" placeholder="Tìm nhanh thí sinh, CCCD hoặc người quản lý...">
           <div class="seg" role="group" aria-label="Lọc trạng thái">
             <button type="button" data-filter="all" class="active">Tất cả</button>
             <button type="button" data-filter="found">Đã tô</button>
@@ -246,17 +260,41 @@
 
         <div id="excelWrap" class="excel-wrap">
           <div id="excelEmpty" class="excel-empty">
-            <div style="font-size:34px;margin-bottom:8px">📊</div>
-            <b>Chưa có dữ liệu Excel</b>
+            <b>Chưa có dữ liệu bảng</b>
+            <span style="margin-top:4px">Nhấn "+ Nhập Excel / CSV" ở bên trái để nạp danh sách hồ sơ.</span>
           </div>
           <table id="excelTable" class="excel-table hide"></table>
         </div>
       </section>
     </div>
   </main>
+
+  <!-- AI TƯ VẤN (FLOATING CHAT) -->
+  <button class="ai-fab" onclick="toggleChat()">Hỗ trợ tư vấn</button>
+  <div id="aiChatBox" class="ai-box hide">
+    <div class="ai-head">
+      <span>Hỗ trợ tư vấn hồ sơ</span>
+      <button onclick="toggleChat()" style="background:transparent;padding:2px 6px;color:#fff">✕</button>
+    </div>
+    <div class="ai-msgs" id="aiMsgs">
+      <div class="msg bot">Xin chào! Bạn cần tra cứu thông tin về <b>học phí bằng lái</b>,
+        <b>hồ sơ đăng ký</b> hay <b>lịch thi</b>?
+      </div>
+    </div>
+    <div class="ai-quick">
+      <button onclick="askAI('Giá thi bằng B1, B2 bao nhiêu?')">Học phí B1/B2</button>
+      <button onclick="askAI('Hồ sơ thi cần chuẩn bị gì?')">Thủ tục hồ sơ</button>
+      <button onclick="askAI('Lịch thi sát hạch gần nhất?')">Lịch thi</button>
+    </div>
+    <div class="ai-input">
+      <input type="text" id="aiInput" placeholder="Nhập câu hỏi..."
+        onkeydown="if(event.key==='Enter')sendAI()">
+      <button onclick="sendAI()">Gửi</button>
+    </div>
+  </div>
+
   <script src="js/app.js"></script>
   <script src="js/v2-modules.js"></script>
-
 </body>
 
 </html>

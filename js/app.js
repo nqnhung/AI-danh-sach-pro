@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 
 let rows=[];
+let fileName='';
 let nameEntries=[]; // [{ rowIdx, name, norm }]
 let foundRows=new Set(); // Set<number> các chỉ số dòng trong `rows` đã tô vàng
 let rowManagers={}; // { [rowIdx]: string } tên người quản lý theo từng dòng
@@ -8,14 +9,21 @@ let quickManagers=[]; // string[] các tên người quản lý hay dùng
 let pinnedManager='';
 let autoPin=false;
 let autoMicStep2=true;
+
+let handsFree=false;
+let soundMode='beep'; // 'beep' | 'voice' | 'mute'
 let missing=[],log=[];
+let undoStack=[];
 let colManual=false,hdrManual=false;
 let liveFilter='all';
 
-let pendingMgrRow=null; // chỉ số dòng đang chờ đọc/điền tên người quản lý (Bước 2)
+let pendingMgrRow=null;
+let lastSpotlightRow=null;
 let paintingRows=new Set();
 let mgrPaintingRows=new Set();
 let paintTimer=null,mgrPaintTimer=null,bannerTimer=null;
+let manualStopMic=false;
+let handsFreeTimer=null;
 
 const N=s=>String(s==null?'':s)
   .replace(/[đĐ]/g,'d')
@@ -35,9 +43,27 @@ function lev(a,b){
     [p,c]=[c,p];}
   return p[n];
 }
-const sim=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length,1);
 
-// === THEME TOGGLE ===
+function tokenSim(a,b){
+  const ta=a.split(' ').filter(Boolean),tb=b.split(' ').filter(Boolean);
+  if(!ta.length||!tb.length)return 0;
+  let hits=0;
+  const used=new Set();
+  ta.forEach(w=>{
+    let bestIdx=-1,bestSc=0;
+    tb.forEach((bw,idx)=>{
+      if(used.has(idx))return;
+      const sc=1-lev(w,bw)/Math.max(w.length,bw.length,1);
+      if(sc>bestSc){bestSc=sc;bestIdx=idx;}
+    });
+    if(bestIdx>=0&&bestSc>=0.75){used.add(bestIdx);hits+=bestSc;}
+  });
+  return hits/Math.max(ta.length,tb.length);
+}
+
+const sim=(a,b)=>Math.max(1-lev(a,b)/Math.max(a.length,b.length,1),tokenSim(a,b)*0.96);
+
+// === SHOW RESULT ===\nfunction showResult(cls, title, sub, btns) {\n  const r = $('result');\n  if (!r) return;\n  r.innerHTML = '';\n  const d = document.createElement('div');\n  d.className = 'res ' + cls;\n  d.textContent = title;\n  if (sub) {\n    const s = document.createElement('small');\n    s.textContent = sub;\n    d.appendChild(s);\n  }\n  if (btns && btns.length) {\n    const b = document.createElement('div');\n    b.className = 'btns';\n    btns.forEach(([t, fn]) => {\n      const x = document.createElement('button');\n      x.type = 'button';\n      x.textContent = t;\n      x.onclick = fn;\n      b.appendChild(x);\n    });\n    d.appendChild(b);\n  }\n  r.appendChild(d);\n}\n\n// === THEME TOGGLE ===
 (function initTheme(){
   try{
     const t=localStorage.getItem('dohsTheme');
@@ -51,6 +77,92 @@ const sim=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length,1);
   };
 })();
 
+// === WEB AUDIO API SHORT BEEPS ===
+let audioCtx=null;
+function ensureAudioCtx(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return null;
+  if(!audioCtx)audioCtx=new AC();
+  if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+  return audioCtx;
+}
+
+function playTone(freq,startOffset,duration,type='sine',gainVal=0.14){
+  const ctx=ensureAudioCtx();
+  if(!ctx)return;
+  const t0=ctx.currentTime+startOffset;
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+  osc.type=type;
+  osc.frequency.setValueAtTime(freq,t0);
+  gain.gain.setValueAtTime(0.001,t0);
+  gain.gain.exponentialRampToValueAtTime(gainVal,t0+0.015);
+  gain.gain.exponentialRampToValueAtTime(0.001,t0+duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0+duration+0.02);
+}
+
+function playBeep(kind){
+  try{
+    if(kind==='ok'){
+      playTone(880,0,0.09,'triangle',0.15);
+      playTone(1174.66,0.075,0.14,'triangle',0.16);
+    }else if(kind==='mgr'){
+      playTone(784,0,0.08,'triangle',0.14);
+      playTone(1046.5,0.09,0.13,'triangle',0.16);
+    }else if(kind==='miss'){
+      playTone(260,0,0.11,'sawtooth',0.08);
+      playTone(196,0.12,0.16,'sawtooth',0.08);
+    }else if(kind==='warn'){
+      playTone(523.25,0,0.09,'sine',0.12);
+      playTone(523.25,0.11,0.09,'sine',0.12);
+    }
+  }catch(e){}
+}
+
+function notifyFeedback(kind,spokenText,onDone){
+  if(soundMode==='beep'){
+    playBeep(kind);
+    if(onDone)setTimeout(onDone,220);
+    return;
+  }
+  if(soundMode==='voice'){
+    say(spokenText,onDone);
+    return;
+  }
+  if(onDone)setTimeout(onDone,150);
+}
+
+// === HỖ TRỢ UI KẾT QUẢ ===
+function showResult(cls,title,sub,btns){
+  const r=$('result');
+  if(!r)return;
+  r.innerHTML='';
+  const d=document.createElement('div');
+  d.className='res '+cls;
+  d.textContent=title;
+  if(sub){
+    const s=document.createElement('small');
+    s.textContent=sub;
+    d.appendChild(s);
+  }
+  if(btns&&btns.length){
+    const b=document.createElement('div');
+    b.className='btns';
+    btns.forEach(([t,fn])=>{
+      const x=document.createElement('button');
+      x.type='button';
+      x.textContent=t;
+      x.onclick=fn;
+      b.appendChild(x);
+    });
+    d.appendChild(b);
+  }
+  r.appendChild(d);
+}
+
 function colLetter(idx){
   let s='',n=idx;
   while(n>=0){s=String.fromCharCode(65+(n%26))+s;n=Math.floor(n/26)-1;}
@@ -58,19 +170,17 @@ function colLetter(idx){
 }
 
 function getDefaultCol(w){
-  return w>1?1:0; // Mặc định lấy cột B (dãy B, chỉ số 1)
+  return w>1?1:0;
 }
 
 function detectHeaderCount(colIdx){
   if(!rows||rows.length<2)return 1;
   const r0=String((rows[0]&&rows[0][colIdx])??'').trim();
   const r1=String((rows[1]&&rows[1][colIdx])??'').trim();
-  // Nếu dòng 1 có tiêu đề mà dòng 2 ô đó trống (tiêu đề gộp 2 dòng như testAI1.xlsx) -> bỏ qua 2 dòng đầu
   if(r0&&!r1&&rows.length>=3)return 2;
   return r0?1:0;
 }
 
-// Tìm số cột thực tế có dữ liệu và vị trí cột "Người quản lý"
 function getColumnLayout(){
   if(!rows||!rows.length)return {dataCols:1,mgrCol:1,hasExistingMgrCol:false};
   let lastNonEmpty=-1;
@@ -82,7 +192,6 @@ function getColumnLayout(){
     }
   }
   const dataCols=Math.max(1,lastNonEmpty+1);
-  // Kiểm tra xem file Excel đã có cột "Người quản lý" sẵn chưa
   let existingMgr=-1;
   if(rows[0]){
     for(let c=0;c<dataCols;c++){
@@ -96,10 +205,156 @@ function getColumnLayout(){
   return {dataCols,mgrCol:dataCols,hasExistingMgrCol:false};
 }
 
+function detectMetaCols(){
+  const hdr=(rows&&rows[0])||[];
+  const nameCol=+$('col').value||0;
+  const {mgrCol}=getColumnLayout();
+  let dob=-1,cccd=-1,addr=-1,lic=-1;
+  hdr.forEach((h,idx)=>{
+    if(idx===nameCol||idx===mgrCol)return;
+    const nh=N(h);
+    if(!nh)return;
+    if(dob<0&&(nh.includes('ngay sinh')||nh==='sinh'||nh==='dob'))dob=idx;
+    else if(cccd<0&&(nh.includes('dinh danh')||nh.includes('cccd')||nh.includes('cmnd')))cccd=idx;
+    else if(addr<0&&(nh.includes('cu tru')||nh.includes('dia chi')||nh.includes('noi o')))addr=idx;
+    else if(lic<0&&(nh.includes('hang')||nh.includes('gplx')||nh.includes('bang lai')))lic=idx;
+  });
+  return {dob,cccd,addr,lic,nameCol};
+}
+
+function formatShortCCCD(val){
+  const s=String(val||'').trim();
+  if(!s)return '';
+  return s.length>5?('...'+s.slice(-5)):s;
+}
+
+function buildRowMetaSummary(rowIdx){
+  const row=rows[rowIdx]||[];
+  const meta=detectMetaCols();
+  const parts=[];
+  if(meta.dob>=0&&row[meta.dob])parts.push(String(row[meta.dob]).trim());
+  if(meta.cccd>=0&&row[meta.cccd])parts.push('CCCD '+formatShortCCCD(row[meta.cccd]));
+  if(meta.lic>=0&&row[meta.lic])parts.push('Hạng '+String(row[meta.lic]).trim());
+  if(meta.addr>=0&&row[meta.addr])parts.push(String(row[meta.addr]).trim());
+  if(!parts.length){
+    row.forEach((v,cIdx)=>{
+      if(cIdx!==meta.nameCol&&String(v||'').trim()&&parts.length<3){
+        parts.push(String(v).trim());
+      }
+    });
+  }
+  return parts.join(' · ');
+}
+
+function updateSpotlight(rowIdx){
+  const card=$('spotlightCard');
+  if(rowIdx===null||rowIdx===undefined||!rows[rowIdx]){
+    card.classList.add('hide');
+    return;
+  }
+  lastSpotlightRow=rowIdx;
+  const row=rows[rowIdx]||[];
+  const meta=detectMetaCols();
+  const stName=String(row[meta.nameCol]||'').trim();
+  const mgr=String(rowManagers[rowIdx]||'').trim();
+
+  $('spotRow').textContent='Dòng '+(rowIdx+1);
+  $('spotName').textContent=stName||'—';
+
+  const badge=$('spotMgrBadge');
+  if(mgr){
+    badge.textContent='QL: '+mgr;
+    badge.classList.remove('hide');
+  }else{
+    badge.classList.add('hide');
+  }
+
+  const metaWrap=$('spotMeta');
+  metaWrap.innerHTML='';
+  const addItem=(label,val)=>{
+    if(!val)return;
+    const sp=document.createElement('span');
+    const b=document.createElement('b');
+    b.textContent=label+': ';
+    sp.appendChild(b);
+    sp.appendChild(document.createTextNode(val));
+    metaWrap.appendChild(sp);
+  };
+
+  if(meta.dob>=0)addItem('Ngày sinh',String(row[meta.dob]||'').trim());
+  if(meta.cccd>=0){
+    const fullCccd=String(row[meta.cccd]||'').trim();
+    if(fullCccd)addItem('CCCD',formatShortCCCD(fullCccd)+' ('+fullCccd+')');
+  }
+  if(meta.lic>=0)addItem('Hạng',String(row[meta.lic]||'').trim());
+  if(meta.addr>=0)addItem('Nơi cư trú',String(row[meta.addr]||'').trim());
+
+  // Fallback nếu file không có header chuẩn
+  if(!metaWrap.children.length){
+    const hdr=(rows[0])||[];
+    row.forEach((v,cIdx)=>{
+      if(cIdx!==meta.nameCol&&String(v||'').trim()&&metaWrap.children.length<4){
+        addItem(String(hdr[cIdx]||colLetter(cIdx)),String(v).trim());
+      }
+    });
+  }
+
+  card.classList.remove('hide');
+}
+
+// === UNDO STACK ===
+function pushUndo(label){
+  undoStack.push({
+    label,
+    foundRows:[...foundRows],
+    rowManagers:{...rowManagers},
+    missing:[...missing],
+    log:log.map(l=>({...l})),
+    pendingMgrRow,
+    lastSpotlightRow
+  });
+  if(undoStack.length>30)undoStack.shift();
+  updateUndoBtn();
+}
+
+function updateUndoBtn(){
+  const btn=$('undoBtn');
+  if(btn)btn.disabled=undoStack.length===0;
+}
+
+function undoLast(){
+  if(!undoStack.length)return;
+  const snap=undoStack.pop();
+  foundRows=new Set(snap.foundRows);
+  rowManagers={...snap.rowManagers};
+  missing=[...snap.missing];
+  log=snap.log;
+  pendingMgrRow=snap.pendingMgrRow;
+  lastSpotlightRow=snap.lastSpotlightRow;
+  updateStep2UI();
+  updateSpotlight(lastSpotlightRow);
+  updateUndoBtn();
+  save();render();updateLiveHighlights();renderQuickManagers();
+  showResult('wa','Đã hoàn tác',snap.label||'Đã quay lại trạng thái trước đó.');
+  setLiveBanner('idle','Đã hoàn tác thao tác vừa rồi.');
+}
+$('undoBtn').onclick=undoLast;
+document.addEventListener('keydown',e=>{
+  if(e.key==='F2'){
+    e.preventDefault();
+    if($('mic')&&!$('mic').classList.contains('hide'))$('mic').click();
+  }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+    const active=document.activeElement;
+    if(active&&active.tagName==='INPUT'&&active.value.trim()!=='')return;
+    if(undoStack.length){e.preventDefault();undoLast();}
+  }
+});
+
 function save(){
   try{
     localStorage.setItem('dohs',JSON.stringify({
       rows,
+      fileName,
       col:+$('col').value,
       colManual,
       hdrCount:+$('hdrCount').value,
@@ -110,24 +365,39 @@ function save(){
       pinnedManager,
       autoPin,
       autoMicStep2,
+      handsFree,
+      soundMode,
       missing,
       log
     }));
   }catch(e){}
 }
 
+function updateFileUI(){
+  const badge=$('fileBadge'),hint=$('noFileHint');
+  if(rows.length){
+    if(badge){
+      badge.textContent=(fileName||'Danh sách đã nạp')+' ('+nameEntries.length+' hồ sơ)';
+      badge.classList.remove('hide');
+    }
+    if(hint)hint.classList.add('hide');
+  }else{
+    if(badge)badge.classList.add('hide');
+    if(hint)hint.classList.remove('hide');
+  }
+}
+
 function populateColSelect(savedCol){
   if(!rows||!rows.length)return;
   const {dataCols,mgrCol,hasExistingMgrCol}=getColumnLayout();
-  const maxChoice=hasExistingMgrCol?dataCols:dataCols;
   $('col').innerHTML='';
-  for(let i=0;i<maxChoice;i++){
+  for(let i=0;i<dataCols;i++){
     if(hasExistingMgrCol&&i===mgrCol)continue;
     const o=document.createElement('option');o.value=i;
     o.textContent='Cột '+colLetter(i)+(rows[0]&&rows[0][i]!==''?' – '+rows[0][i]:'');
     $('col').appendChild(o);
   }
-  const targetCol=(savedCol!==undefined&&savedCol!==null&&savedCol<maxChoice)?savedCol:getDefaultCol(maxChoice);
+  const targetCol=(savedCol!==undefined&&savedCol!==null&&savedCol<dataCols)?savedCol:getDefaultCol(dataCols);
   $('col').value=String(targetCol);
   $('cfg').classList.remove('hide');
 }
@@ -141,7 +411,6 @@ function buildEntries(){
     const raw=String((rows[r]&&rows[r][col])??'').trim();
     if(!raw)continue;
     nameEntries.push({rowIdx:r,name:raw,norm:N(raw)});
-    // Nếu file Excel import đã có sẵn cột Người quản lý thì nạp luôn
     if(hasExistingMgrCol&&!rowManagers[r]){
       const existingM=String((rows[r]&&rows[r][mgrCol])??'').trim();
       if(existingM){
@@ -151,8 +420,9 @@ function buildEntries(){
     }
   }
   $('prev').textContent=nameEntries.length
-    ?('Xem trước ('+nameEntries.length+' hồ sơ): '+nameEntries.slice(0,3).map(e=>e.name).join(' · '))
+    ?('('+nameEntries.length+' hồ sơ): '+nameEntries.slice(0,4).map(e=>e.name).join(' · '))
     :'Không có dữ liệu ở cột này.';
+  updateFileUI();
 }
 
 function rebuildAndSave(){
@@ -160,11 +430,17 @@ function rebuildAndSave(){
   save();render();renderLiveTable();
 }
 
+function syncSoundModeUI(){
+  $('soundMode').value=soundMode;
+  $('vrow').classList.toggle('hide',soundMode!=='voice');
+}
+
 function load(){
   try{
     const d=JSON.parse(localStorage.getItem('dohs')||'null');
     if(!d)return;
     rows=d.rows||[];
+    fileName=d.fileName||'';
     missing=d.missing||[];
     log=d.log||[];
     rowManagers=d.rowManagers||{};
@@ -172,12 +448,16 @@ function load(){
     pinnedManager=d.pinnedManager||'';
     autoPin=Boolean(d.autoPin);
     autoMicStep2=d.autoMicStep2!==undefined?Boolean(d.autoMicStep2):true;
+    handsFree=Boolean(d.handsFree);
+    soundMode=d.soundMode||'beep';
     colManual=Boolean(d.colManual);
     hdrManual=Boolean(d.hdrManual);
 
     $('pinnedMgrInput').value=pinnedManager;
     $('autoPinChk').checked=autoPin;
     $('autoMicStep2').checked=autoMicStep2;
+    $('handsFreeChk').checked=handsFree;
+    syncSoundModeUI();
 
     if(rows.length){
       const {dataCols}=getColumnLayout();
@@ -190,7 +470,6 @@ function load(){
       if(Array.isArray(d.foundRows)){
         foundRows=new Set(d.foundRows);
       }else{
-        // Tương thích dữ liệu cũ chỉ lưu theo log
         foundRows=new Set();
         const okNorms=new Set(log.filter(l=>l.ok).map(l=>N(l.name)));
         nameEntries.forEach(e=>{if(okNorms.has(e.norm))foundRows.add(e.rowIdx);});
@@ -202,10 +481,20 @@ function load(){
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   try{
-    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
-    rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    const isCsv=/\.csv$/i.test(f.name);
+    let wb;
+    if(isCsv){
+      const txt=(await f.text()).replace(/^\uFEFF/,'');
+      wb=XLSX.read(txt,{type:'string',raw:true});
+    }else{
+      wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    }
+    const sheet=wb.Sheets[wb.SheetNames[0]];
+    rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',raw:false});
+    fileName=f.name;
     colManual=false;hdrManual=false;
-    foundRows.clear();rowManagers={};pendingMgrRow=null;
+    foundRows.clear();rowManagers={};pendingMgrRow=null;lastSpotlightRow=null;undoStack=[];
+    updateUndoBtn();updateSpotlight(null);
     populateColSelect();
     const autoHdr=detectHeaderCount(+$('col').value||0);
     $('hdrCount').value=String(autoHdr);
@@ -216,7 +505,7 @@ $('file').addEventListener('change',async e=>{
 $('col').onchange=()=>{colManual=true;pendingMgrRow=null;updateStep2UI();rebuildAndSave();};
 $('hdrCount').onchange=()=>{hdrManual=true;pendingMgrRow=null;updateStep2UI();rebuildAndSave();};
 
-// === XỬ LÝ GIỌNG ĐỌC TIẾNG VIỆT ===
+// === XỬ LÝ GIỌNG ĐỌC TIẾNG VIỆT (TTS) ===
 let viVoices=[];
 let audioFallback=null;
 
@@ -240,7 +529,7 @@ function loadVoices(){
   const sel=$('vsel');sel.innerHTML='';
   const optGoogle=document.createElement('option');
   optGoogle.value='google_online_tts';
-  optGoogle.textContent='⭐ Giọng Google';
+  optGoogle.textContent='Giọng Google (Online)';
   sel.appendChild(optGoogle);
 
   if(window.speechSynthesis){
@@ -248,7 +537,7 @@ function loadVoices(){
     viVoices=allVoices.filter(v=>/^vi/i.test(v.lang)||/vietnamese/i.test(v.name)).sort((a,b)=>vScore(b)-vScore(a));
     viVoices.forEach(v=>{
       const o=document.createElement('option');o.value=v.name;
-      o.textContent='🔊 '+v.name.replace(/^Microsoft\s+/i,'').replace(/\s+-\s+Vietnamese.*$/i,'');
+      o.textContent=v.name.replace(/^Microsoft\s+/i,'').replace(/\s+-\s+Vietnamese.*$/i,'');
       sel.appendChild(o);
     });
   }
@@ -261,7 +550,7 @@ function loadVoices(){
 
 function say(t,onDone){
   try{
-    if(!$('voice').checked){if(onDone)setTimeout(onDone,150);return;}
+    if(soundMode!=='voice'){if(onDone)setTimeout(onDone,150);return;}
     const selectedVoice=$('vsel').value;
     if(selectedVoice==='google_online_tts'||!window.speechSynthesis||viVoices.length===0){
       if(window.speechSynthesis)window.speechSynthesis.cancel();
@@ -284,6 +573,27 @@ function say(t,onDone){
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=loadVoices;
 $('vsel').onchange=()=>{try{localStorage.setItem('dohsVoice',$('vsel').value);}catch(e){}say('Dạ có rồi');};
 $('vtest').onclick=()=>say('Có rồi. Trần Quang Minh có trong danh sách.');
+
+$('soundMode').onchange=()=>{
+  soundMode=$('soundMode').value;
+  syncSoundModeUI();
+  if(soundMode==='beep')playBeep('ok');
+  save();
+};
+
+$('handsFreeChk').onchange=()=>{
+  handsFree=$('handsFreeChk').checked;
+  save();
+  if(handsFree){
+    ensureAudioCtx();
+    manualStopMic=false;
+    startMicOnce();
+  }else{
+    manualStopMic=true;
+    clearTimeout(handsFreeTimer);
+    if(rec)rec.stop();
+  }
+};
 
 // === QUẢN LÝ NGƯỜI QUẢN LÝ & BƯỚC 2 ===
 function addQuickManager(name,silent){
@@ -316,19 +626,16 @@ function renderQuickManagers(){
       if(pendingMgrRow!==null){
         assignManagerToRow(pendingMgrRow,m,true);
       }else{
-        // Chế độ bình thường: bấm vào chip để ghim nhanh người quản lý này
+        // Chọn vào ô Ghim nhưng KHÔNG tự bật autoPin ngầm để tránh dò đơn lẻ bị điền QL ngoài ý muốn
         pinnedManager=m;
         $('pinnedMgrInput').value=m;
-        autoPin=true;
-        $('autoPinChk').checked=true;
         updatePinUI();save();renderQuickManagers();
-        showResult('ok','📌 Đã ghim quản lý: '+m,'Từ giờ mỗi tên thí sinh bạn đọc sẽ tự động điền quản lý này.');
+        showResult('ok','Đã chọn tên: '+m,'Nếu muốn tự điền cho mọi thí sinh, hãy bấm nút "Ghim" hoặc tick "Chế độ nhanh".');
       }
     };
     wrap.appendChild(btn);
   });
 
-  // Thống kê số hồ sơ theo từng người quản lý
   const counts={};
   Object.values(rowManagers).forEach(m=>{
     const clean=String(m||'').trim();
@@ -368,6 +675,12 @@ $('pinnedMgrInput').addEventListener('input',()=>{
 $('autoPinChk').onchange=()=>{
   pinnedManager=$('pinnedMgrInput').value.trim();
   autoPin=$('autoPinChk').checked;
+  if(autoPin&&!pinnedManager){
+    $('msg').textContent='Hãy nhập tên người quản lý vào ô Ghim trước khi bật Chế độ nhanh.';
+    autoPin=false;
+    $('autoPinChk').checked=false;
+    return;
+  }
   if(autoPin&&pinnedManager)addQuickManager(pinnedManager,true);
   updatePinUI();save();renderQuickManagers();
 };
@@ -375,7 +688,7 @@ $('autoMicStep2').onchange=()=>{
   autoMicStep2=$('autoMicStep2').checked;save();
 };
 $('addQuickMgrBtn').onclick=()=>{
-  const v=prompt('Nhập tên người quản lý muốn thêm vào danh sách bấm nhanh:');
+  const v=prompt('Nhập tên người quản lý muốn thêm vào danh sách chọn nhanh:');
   if(v&&v.trim()){addQuickManager(v.trim());}
 };
 
@@ -384,8 +697,7 @@ function updateStep2UI(){
   if(pendingMgrRow===null){
     box.classList.add('hide');
     tag.textContent='Bước 1: Tên thí sinh';
-    tag.className='tag ok';
-    q.placeholder='VD: TRẦN QUANG MINH (hoặc Minh - Anh Tuấn)';
+    q.placeholder='VD: Trần Quang Minh (hoặc Minh - Anh Tuấn)';
     return;
   }
   const entry=nameEntries.find(e=>e.rowIdx===pendingMgrRow);
@@ -402,11 +714,21 @@ $('skipMgrBtn').onclick=()=>{
   updateStep2UI();
   $('q').value='';
   setLiveBanner('idle','Đã bỏ qua gán quản lý — mời đọc thí sinh tiếp theo.');
+  if(handsFree&&!manualStopMic)scheduleHandsFreeMic(250);
 };
 
-function assignManagerToRow(rowIdx,mgrName,speakFeedback){
+function scheduleHandsFreeMic(delayMs=220){
+  clearTimeout(handsFreeTimer);
+  if(manualStopMic)return;
+  handsFreeTimer=setTimeout(()=>{
+    if(!manualStopMic&&!rec)startMicOnce();
+  },delayMs);
+}
+
+function assignManagerToRow(rowIdx,mgrName,speakFeedback,viaMic=false,skipUndo=false){
   const clean=String(mgrName||'').trim();
   if(!clean)return;
+  if(!skipUndo)pushUndo('Gán quản lý '+clean);
   rowManagers[rowIdx]=clean;
   addQuickManager(clean,true);
   const entry=nameEntries.find(e=>e.rowIdx===rowIdx);
@@ -416,9 +738,14 @@ function assignManagerToRow(rowIdx,mgrName,speakFeedback){
   updateStep2UI();
   $('q').value='';
   save();render();renderQuickManagers();
+  updateSpotlight(rowIdx);
   animateManagerForRow(rowIdx,clean);
-  showResult('ok','✓ ĐÃ TÔ & GÁN QUẢN LÝ',stName+'  →  👤 '+clean);
-  if(speakFeedback)say('Đã ghi quản lý '+clean);
+  showResult('ok','Đã tô & gán quản lý',stName+'  →  '+clean);
+  if(speakFeedback){
+    notifyFeedback('mgr','Đã ghi quản lý '+clean,()=>{
+      if(handsFree&&!manualStopMic)scheduleHandsFreeMic(200);
+    });
+  }
 }
 
 // === TÌM & TÔ THÍ SINH ===
@@ -426,35 +753,67 @@ function addLog(name,ok){log.unshift({name,ok});if(log.length>500)log.pop();}
 function addMissing(name){if(!missing.some(m=>N(m)===N(name)))missing.push(name);}
 
 function unmarkRow(rowIdx){
+  pushUndo('Bỏ tô màu dòng '+(rowIdx+1));
   foundRows.delete(rowIdx);
   if(pendingMgrRow===rowIdx){pendingMgrRow=null;updateStep2UI();}
   const entry=nameEntries.find(e=>e.rowIdx===rowIdx);
   const nm=entry?entry.name:('Dòng '+(rowIdx+1));
   save();render();updateLiveHighlights();
+  if(lastSpotlightRow===rowIdx)updateSpotlight(rowIdx);
   setLiveBanner('idle','Đã bỏ tô màu: '+nm);
 }
 
 function splitStudentAndManager(raw){
-  // Hỗ trợ nói/gõ gộp: "Trần Quang Minh - Anh Tuấn" hoặc "Trần Quang Minh quản lý Anh Tuấn"
   const m1=raw.match(/^(.+?)\s*(?:-|–|\/|\|)\s*(.+)$/);
   if(m1)return {student:m1[1].trim(),inlineMgr:m1[2].trim()};
-  const m2=raw.match(/^(.+?)\s+(?:người quản lý|quản lý|của)\s+(.+)$/i);
+  const m2=raw.match(/^(.+?)\s+(?:người quản lý|quản lý)\s+(.+)$/i);
   if(m2)return {student:m2[1].trim(),inlineMgr:m2[2].trim()};
   return {student:raw.trim(),inlineMgr:''};
+}
+
+function checkOrAssignFromSpeech(alts){
+  if(!alts||!alts.length)return;
+  if(pendingMgrRow!==null){
+    const skipAlt=alts.find(a=>['bo qua','huy','khong co'].includes(N(a)));
+    checkOrAssign(skipAlt||alts[0],true);
+    return;
+  }
+  // Ưu tiên phương án khớp chính xác trong danh sách
+  for(const alt of alts){
+    const {student}=splitStudentAndManager(alt);
+    const n=N(student);
+    if(n&&nameEntries.some(e=>e.norm===n)){
+      $('q').value=alt;
+      checkOrAssign(alt,true);
+      return;
+    }
+  }
+  // Nếu không khớp chính xác, chọn phương án có điểm tương đồng cao nhất
+  let bestAlt=alts[0],bestScore=-1;
+  for(const alt of alts){
+    const {student}=splitStudentAndManager(alt);
+    const n=N(student);
+    if(!n)continue;
+    for(const e of nameEntries){
+      const sc=sim(n,e.norm);
+      if(sc>bestScore){bestScore=sc;bestAlt=alt;}
+    }
+  }
+  $('q').value=bestAlt;
+  checkOrAssign(bestAlt,true);
 }
 
 function checkOrAssign(raw,viaMic=false){
   const text=String(raw||'').trim();
   if(!text)return;
 
-  // Nếu đang ở Bước 2 (chờ tên người quản lý cho dòng vừa tô)
   if(pendingMgrRow!==null){
     const nText=N(text);
     if(nText==='bo qua'||nText==='huy'||nText==='khong co'){
       $('skipMgrBtn').click();
       return;
     }
-    assignManagerToRow(pendingMgrRow,text,true);
+    assignManagerToRow(pendingMgrRow,text,true,viaMic);
     return;
   }
 
@@ -465,78 +824,102 @@ function checkOrAssign(raw,viaMic=false){
   const n=N(student);
   if(!n)return;
 
-  // Ưu tiên dòng khớp chính xác mà chưa tô trước; nếu tô hết rồi mới lấy dòng khớp đầu tiên
   const exactMatches=nameEntries.filter(e=>e.norm===n);
-  if(exactMatches.length){
-    const chosen=exactMatches.find(e=>!foundRows.has(e.rowIdx))||exactMatches[0];
-    completeStudentMatch(chosen.rowIdx,inlineMgr,viaMic);
+  if(exactMatches.length===1){
+    completeStudentMatch(exactMatches[0].rowIdx,inlineMgr,viaMic);
     return;
   }
 
-  // Tìm gần đúng
+  // Chống nhầm người trùng tên: hiện hộp chọn kèm Ngày sinh, CCCD, Nơi cư trú
+  if(exactMatches.length>1){
+    const btns=exactMatches.map(e=>{
+      const tag=foundRows.has(e.rowIdx)?' [Đã tô]':'';
+      const metaText=buildRowMetaSummary(e.rowIdx);
+      return [
+        'Dòng '+(e.rowIdx+1)+': '+e.name+(metaText?(' · '+metaText):'')+tag,
+        ()=>completeStudentMatch(e.rowIdx,inlineMgr,viaMic)
+      ];
+    });
+    btns.push(['Không phải ai trong số này → thêm vào thiếu',()=>markMissing(student,viaMic)]);
+    notifyFeedback('warn','Có '+exactMatches.length+' hồ sơ trùng tên, vui lòng chọn đúng người');
+    showResult('wa','Có '+exactMatches.length+' hồ sơ trùng tên “'+exactMatches[0].name+'”','Kiểm tra Ngày sinh / CCCD bên dưới để chọn đúng người:',btns);
+    return;
+  }
+
   const cand=nameEntries
     .map(e=>[sim(n,e.norm),e])
-    .filter(x=>x[0]>=0.78)
+    .filter(x=>x[0]>=0.80)
     .sort((a,b)=>b[0]-a[0])
     .slice(0,4);
 
   if(cand.length){
-    const btns=cand.map(([sc,e])=>[
-      'Đúng là: '+e.name+' (Dòng '+(e.rowIdx+1)+' · '+Math.round(sc*100)+'%)',
-      ()=>completeStudentMatch(e.rowIdx,inlineMgr,viaMic)
-    ]);
-    btns.push(['Không phải ai trong số này → thêm vào thiếu',()=>markMissing(student)]);
-    say('Gần giống, bạn xác nhận giúp');
-    showResult('wa','Gần giống, bạn xác nhận giúp','Nghe được: “'+student+'”',btns);
+    const btns=cand.map(([sc,e])=>{
+      const metaText=buildRowMetaSummary(e.rowIdx);
+      return [
+        e.name+' (Dòng '+(e.rowIdx+1)+' · '+Math.round(sc*100)+'%'+(metaText?(' · '+metaText):'')+')',
+        ()=>completeStudentMatch(e.rowIdx,inlineMgr,viaMic)
+      ];
+    });
+    btns.push(['Không phải ai trong số này → thêm vào thiếu',()=>markMissing(student,viaMic)]);
+    notifyFeedback('warn','Gần giống, bạn xác nhận giúp');
+    showResult('wa','Gần giống, bạn xác nhận giúp','Nghe / nhận được: “'+student+'”',btns);
     return;
   }
 
-  markMissing(student);
+  markMissing(student,viaMic);
 }
 
 function completeStudentMatch(rowIdx,inlineMgr,viaMic){
   const entry=nameEntries.find(e=>e.rowIdx===rowIdx);
   if(!entry)return;
+  pushUndo('Tô màu '+entry.name+' (Dòng '+(rowIdx+1)+')');
   foundRows.add(rowIdx);
   addLog(entry.name,true);
   missing=missing.filter(m=>N(m)!==entry.norm);
   $('q').value='';
   save();render();
 
+  updateSpotlight(rowIdx);
   animatePaintForRow(rowIdx,entry.name);
 
-  // 1) Nếu người dùng đã đọc/gõ kèm tên quản lý trong cùng 1 câu
   if(inlineMgr){
-    assignManagerToRow(rowIdx,inlineMgr,false);
-    say('Có rồi, đã ghi quản lý '+inlineMgr);
+    assignManagerToRow(rowIdx,inlineMgr,false,viaMic,true);
+    notifyFeedback('mgr','Có rồi, đã ghi quản lý '+inlineMgr,()=>{
+      if(handsFree&&!manualStopMic)scheduleHandsFreeMic(200);
+    });
     return;
   }
 
-  // 2) Nếu đang bật chế độ tối ưu Ghim người quản lý
   const pinVal=pinnedManager.trim()||$('pinnedMgrInput').value.trim();
   if(autoPin&&pinVal){
-    assignManagerToRow(rowIdx,pinVal,false);
-    say('Có rồi, '+pinVal);
+    assignManagerToRow(rowIdx,pinVal,false,viaMic,true);
+    notifyFeedback('mgr','Có rồi, '+pinVal,()=>{
+      if(handsFree&&!manualStopMic)scheduleHandsFreeMic(200);
+    });
     return;
   }
 
-  // 3) Chế độ 2 bước: tô xong -> yêu cầu đọc thêm 1 lần nữa để điền đúng tên người quản lý
   pendingMgrRow=rowIdx;
   updateStep2UI();
-  showResult('ok','✓ CÓ: '+entry.name,'Mời đọc hoặc chọn tên Người quản lý cho hồ sơ Dòng '+(rowIdx+1));
-  setLiveBanner('waiting-mgr','🖌️ Đã tô '+entry.name+' (Dòng '+(rowIdx+1)+') — Đang chờ tên Người quản lý...');
+  const metaText=buildRowMetaSummary(rowIdx);
+  showResult('ok','CÓ: '+entry.name+(metaText?(' ('+metaText+')'):''),'Mời đọc hoặc chọn tên Người quản lý cho hồ sơ Dòng '+(rowIdx+1));
+  setLiveBanner('waiting-mgr','Đã tô '+entry.name+' (Dòng '+(rowIdx+1)+') — Đang chờ tên Người quản lý...');
 
-  say('Có rồi. Mời đọc tên người quản lý',()=>{
-    if(viaMic&&autoMicStep2&&pendingMgrRow===rowIdx){
-      setTimeout(()=>{if(pendingMgrRow===rowIdx)startMicOnce();},250);
+  notifyFeedback('ok','Có rồi. Mời đọc tên người quản lý',()=>{
+    if((handsFree||(viaMic&&autoMicStep2))&&!manualStopMic&&pendingMgrRow===rowIdx){
+      scheduleHandsFreeMic(200);
     }
   });
 }
 
-function markMissing(q){
+function markMissing(q,viaMic=false){
+  pushUndo('Thêm vào DS thiếu: '+q);
   addMissing(q);addLog(q,false);
-  showResult('no','✗ KHÔNG CÓ','Đã thêm “'+q+'” vào danh sách thiếu');say('Dạ Không có');
   $('q').value='';save();render();
+  showResult('no','KHÔNG CÓ','Đã thêm “'+q+'” vào danh sách thiếu');
+  notifyFeedback('miss','Dạ Không có',()=>{
+    if(handsFree&&!manualStopMic)scheduleHandsFreeMic(250);
+  });
 }
 
 function render(){
@@ -552,7 +935,7 @@ function render(){
     const li=document.createElement('li');
     const s=document.createElement('span');s.textContent=(i+1)+'. '+m;
     const x=document.createElement('button');x.className='x';x.textContent='Xóa';
-    x.onclick=()=>{missing.splice(i,1);save();render();};
+    x.onclick=()=>{pushUndo('Xóa tên thiếu: '+m);missing.splice(i,1);save();render();};
     li.append(s,x);ml.appendChild(li);
   });
   $('missEmpty').classList.toggle('hide',missing.length>0);
@@ -588,12 +971,12 @@ function setLiveBanner(state,text){
   if(state==='painting'){
     b.classList.add('painting');
     dot.classList.add('busy');
-    badge.textContent='🖌️ ĐANG TÔ...';
+    badge.textContent='ĐANG TÔ';
     badge.classList.remove('hide');
   }else if(state==='waiting-mgr'){
     b.classList.add('waiting-mgr');
     dot.classList.add('busy');
-    badge.textContent='👤 CHỜ QUẢN LÝ...';
+    badge.textContent='CHỜ QUẢN LÝ';
     badge.classList.remove('hide');
   }else if(state==='done'){
     b.classList.add('done');
@@ -676,7 +1059,7 @@ function renderLiveTable(){
           if(mgrVal)td.classList.add('has-mgr');
           if(mgrPaintingRows.has(r)){
             td.classList.add('is-mgr-painting');
-            const mc=document.createElement('span');mc.className='mgr-chip-inline';mc.textContent='✍️ Đang điền';
+            const mc=document.createElement('span');mc.className='mgr-chip-inline';mc.textContent='Đang điền';
             td.appendChild(mc);
           }
           if(cellVal){
@@ -686,7 +1069,9 @@ function renderLiveTable(){
               const next=prompt('Nhập tên Người quản lý cho "'+cellVal+'" (để trống để xóa):',cur);
               if(next===null)return;
               if(next.trim()===''){
+                pushUndo('Xóa quản lý dòng '+(r+1));
                 delete rowManagers[r];
+                if(lastSpotlightRow===r)updateSpotlight(r);
                 save();render();updateLiveHighlights();renderQuickManagers();
               }else{
                 assignManagerToRow(r,next.trim(),false);
@@ -713,7 +1098,7 @@ function renderLiveTable(){
         if(paintingRows.has(r)){
           td.classList.add('is-painting');
           const pchip=document.createElement('span');
-          pchip.className='paint-chip';pchip.textContent='🖌️ Đang tô';
+          pchip.className='paint-chip';pchip.textContent='Đang tô';
           td.appendChild(pchip);
         }
         if(cellVal){
@@ -765,7 +1150,7 @@ function updateLiveHighlights(){
       td.classList.toggle('is-painting',isPainting);
       td.querySelectorAll('.done-chip,.paint-chip').forEach(el=>el.remove());
       if(isPainting){
-        const p=document.createElement('span');p.className='paint-chip';p.textContent='🖌️ Đang tô';
+        const p=document.createElement('span');p.className='paint-chip';p.textContent='Đang tô';
         td.appendChild(p);
       }else if(isFound){
         const d=document.createElement('span');d.className='done-chip';d.textContent='✓';
@@ -781,7 +1166,7 @@ function updateLiveHighlights(){
       mtd.classList.toggle('has-mgr',Boolean(mgrVal));
       mtd.classList.toggle('is-mgr-painting',isMgrPainting);
       if(isMgrPainting){
-        const mc=document.createElement('span');mc.className='mgr-chip-inline';mc.textContent='✍️ Đang điền';
+        const mc=document.createElement('span');mc.className='mgr-chip-inline';mc.textContent='Đang điền';
         mtd.appendChild(mc);
       }
     }
@@ -801,7 +1186,7 @@ function animatePaintForRow(rowIdx,studentName){
   paintTimer=setTimeout(()=>{
     paintingRows.delete(rowIdx);
     updateLiveHighlights();
-  },1500);
+  },1400);
 }
 
 function animateManagerForRow(rowIdx,mgrName){
@@ -811,7 +1196,7 @@ function animateManagerForRow(rowIdx,mgrName){
 
   const entry=nameEntries.find(e=>e.rowIdx===rowIdx);
   const stName=entry?entry.name:('Dòng '+(rowIdx+1));
-  setLiveBanner('done','✓ Đã tô '+stName+' & điền Người quản lý: '+mgrName);
+  setLiveBanner('done','Đã tô '+stName+' & điền Người quản lý: '+mgrName);
 
   const cell=$('excelTable').querySelector('td.is-mgr-col[data-row-idx="'+rowIdx+'"]');
   if(cell)cell.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});
@@ -825,8 +1210,8 @@ function animateManagerForRow(rowIdx,mgrName){
       if(pendingMgrRow===null){
         setLiveBanner('idle','Sẵn sàng — đọc tên thí sinh tiếp theo hoặc bấm trực tiếp vào bảng.');
       }
-    },2600);
-  },1500);
+    },2500);
+  },1400);
 }
 
 document.querySelectorAll('.seg button').forEach(btn=>{
@@ -839,14 +1224,15 @@ document.querySelectorAll('.seg button').forEach(btn=>{
 });
 $('liveSearch').addEventListener('input',renderLiveTable);
 
-$('go').onclick=()=>checkOrAssign($('q').value,false);
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter')checkOrAssign($('q').value,false);});
+$('go').onclick=()=>{ensureAudioCtx();checkOrAssign($('q').value,false);};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){ensureAudioCtx();checkOrAssign($('q').value,false);}});
 
 $('reset').onclick=()=>{
   if(confirm('Xóa toàn bộ trạng thái tô màu, người quản lý đã gán, danh sách thiếu và lịch sử? Danh sách gốc vẫn giữ.')){
-    missing=[];log=[];foundRows.clear();rowManagers={};
-    pendingMgrRow=null;paintingRows.clear();mgrPaintingRows.clear();
+    missing=[];log=[];foundRows.clear();rowManagers={};undoStack=[];
+    pendingMgrRow=null;lastSpotlightRow=null;paintingRows.clear();mgrPaintingRows.clear();
     $('result').innerHTML='';
+    updateUndoBtn();updateSpotlight(null);
     updateStep2UI();save();render();renderLiveTable();renderQuickManagers();
     setLiveBanner('idle','Đã làm mới trạng thái tô màu và người quản lý.');
   }
@@ -861,7 +1247,6 @@ function exportHighlightedExcel(){
   const h=+$('hdrCount').value||0;
   const {dataCols,mgrCol,hasExistingMgrCol}=getColumnLayout();
 
-  // Tạo bản sao bảng dữ liệu để chèn thêm cột Người quản lý
   const outRows=rows.map((r,idx)=>{
     const copy=Array.isArray(r)?r.slice():[];
     while(copy.length<=mgrCol)copy.push('');
@@ -875,7 +1260,6 @@ function exportHighlightedExcel(){
 
   const ws=XLSX.utils.aoa_to_sheet(outRows);
 
-  // Định dạng tiêu đề cột Người quản lý nếu mới thêm
   if(outRows.length>0&&!hasExistingMgrCol){
     const hdrRef=XLSX.utils.encode_cell({r:0,c:mgrCol});
     if(ws[hdrRef]){
@@ -956,41 +1340,68 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null;
 function startMicOnce(){
   if(!SR||rec)return;
+  ensureAudioCtx();
+  manualStopMic=false;
   const curRec=new SR();
   rec=curRec;
-  curRec.lang='vi-VN';curRec.interimResults=false;curRec.maxAlternatives=1;
+  curRec.lang='vi-VN';curRec.interimResults=false;curRec.maxAlternatives=5;
   curRec.onstart=()=>{
     if(rec!==curRec)return;
     $('mic').classList.add('on');
+    $('mic').textContent='Đang nghe';
     $('msg').textContent=pendingMgrRow!==null
       ?'Đang nghe… hãy đọc tên Người quản lý.'
       :'Đang nghe… hãy đọc tên thí sinh.';
   };
   curRec.onresult=e=>{
-    const t=e.results[0][0].transcript;
-    $('q').value=t;
-    if(rec===curRec){rec=null;$('mic').classList.remove('on');}
-    checkOrAssign(t,true);
+    const alts=[];
+    const res0=e.results[0];
+    for(let i=0;i<res0.length;i++){
+      const tr=String(res0[i].transcript||'').trim();
+      if(tr&&!alts.includes(tr))alts.push(tr);
+    }
+    if(rec===curRec){rec=null;$('mic').classList.remove('on');$('mic').textContent='Mic';}
+    if(alts.length)checkOrAssignFromSpeech(alts);
   };
   curRec.onerror=e=>{
-    if(rec===curRec){rec=null;$('mic').classList.remove('on');}
+    if(rec===curRec){rec=null;$('mic').classList.remove('on');$('mic').textContent='Mic';}
     let framed=false;try{framed=window.self!==window.top;}catch(x){framed=true;}
     const c=e.error||'unknown';
     if(c==='not-allowed'||c==='service-not-allowed'){
+      $('handsFreeChk').checked=false;handsFree=false;save();
       $('msg').textContent=framed?'Micro bị chặn ('+c+'). Trang đang chạy trong khung nhúng.':'Micro bị chặn ('+c+'). Bấm ổ khóa cạnh thanh địa chỉ, bật Micro rồi tải lại trang.';
-    }else if(c==='no-speech'){$('msg').textContent='Không nghe thấy tiếng, thử lại gần micro hơn.';}
-    else{$('msg').textContent='Lỗi micro ('+c+'), thử lại hoặc gõ tên.';}
+    }else if(c==='no-speech'){
+      if(handsFree&&!manualStopMic){
+        $('msg').textContent='Chưa nghe rõ, đang mở lại micro (Chế độ rảnh tay)...';
+        scheduleHandsFreeMic(350);
+      }else{
+        $('msg').textContent='Không nghe thấy tiếng, thử lại gần micro hơn.';
+      }
+    }else if(c!=='aborted'){
+      $('msg').textContent='Lỗi micro ('+c+'), thử lại hoặc gõ tên.';
+      if(handsFree&&!manualStopMic)scheduleHandsFreeMic(700);
+    }
   };
-  curRec.onend=()=>{if(rec===curRec){$('mic').classList.remove('on');rec=null;}};
-  try{curRec.start();}catch(e){if(rec===curRec)rec=null;}
+  curRec.onend=()=>{
+    if(rec===curRec){$('mic').classList.remove('on');$('mic').textContent='Mic';rec=null;}
+  };
+  try{curRec.start();}catch(e){if(rec===curRec){rec=null;$('mic').textContent='Mic';}}
 }
 
-if(!SR){$('mic').classList.add('hide');}
-else{
+if(!SR){
+  $('mic').classList.add('hide');
+  $('handsFreeChk').closest('label').classList.add('hide');
+}else{
   $('mic').onclick=()=>{
-    if(rec){rec.stop();return;}
+    ensureAudioCtx();
+    if(rec){
+      manualStopMic=true;
+      clearTimeout(handsFreeTimer);
+      rec.stop();
+      return;
+    }
     startMicOnce();
   };
 }
 
-load();updatePinUI();updateStep2UI();render();renderLiveTable();renderQuickManagers();loadVoices();
+load();updatePinUI();updateStep2UI();updateUndoBtn();render();renderLiveTable();renderQuickManagers();loadVoices();
