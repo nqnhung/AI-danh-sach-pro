@@ -324,6 +324,12 @@ table.excel-table td.is-mgr-painting{
   transform:translateY(-1px);
   box-shadow:0 4px 12px rgba(22,163,74,.5);
 }
+input[type=text],input[type=password],select{
+  width:100%;padding:8px 10px;border:1px solid var(--bd);border-radius:6px;
+  background:var(--card);color:var(--tx);font-size:14px;font-family:inherit;
+}
+input[type=text]:focus,input[type=password]:focus,select:focus{outline:2px solid var(--ac);outline-offset:-1px}
+
 @keyframes pulseDot{
   0%,100%{transform:scale(1);opacity:1}
   50%{transform:scale(1.15);opacity:.7}

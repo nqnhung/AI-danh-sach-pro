@@ -129,57 +129,76 @@
               <select id="vsel" style="padding:7px 10px;font-size:13.5px"></select>
               <button id="vtest" class="sec" style="padding:7px 10px;font-size:13px">Nghe thử</button>
             </div>
+            <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd-soft)">
+              <label class="chk" style="margin-top:0">
+                <input type="checkbox" id="aiOn">
+                <span><b>AI sửa nghe nhầm &amp; đọc nhiều tên một lúc</b> (Gemini)</span>
+              </label>
+              <div id="aiCfg" class="hide" style="margin-top:8px">
+                <input type="password" id="aiKey" placeholder="Dán Gemini API key..." autocomplete="off">
+                <input type="text" id="aiModel" placeholder="Tên model" style="margin-top:6px">
+              </div>
+            </div>
           </div>
 
           <div id="msg" class="mut" style="margin-top:8px"></div>
           <div id="result"></div>
         </div>
 
-        <!-- GÁN NGƯỜI QUẢN LÝ HỒ SƠ -->
+       <!-- ĐƠN VỊ / ĐẦU MỐI -->
         <div class="card mgr-card">
           <div class="card-head">
             <h2>Đơn vị / Đầu mối</h2>
           </div>
 
-          <div id="step2Box" class="step2-box hide">
-            <span>Đang chờ tên <b>Người quản lý</b> cho:</span>
-            <strong id="step2Target">—</strong>
-            <div class="row" style="margin-top:8px;flex-wrap:wrap">
-              <span class="mut" style="color:inherit">Đọc, gõ ở trên hoặc bấm nút nhanh bên dưới</span>
-              <button id="skipMgrBtn" class="sec" style="padding:4px 10px;font-size:12px;margin-left:auto">Bỏ qua</button>
-            </div>
-          </div>
+          <label class="chk" style="margin-top:0">
+            <input type="checkbox" id="mgrOn">
+            <span><b>Bật gán đơn vị / đầu mối</b> (Bước 2)</span>
+          </label>
 
-          <div id="pinBox" class="pin-box">
-            <div class="row">
-              <input type="text" id="pinnedMgrInput" placeholder="Tên người quản lý đang ghim..."
-                style="padding:8px 10px;font-size:14px">
-              <button id="pinToggleBtn" class="mgr-btn" style="padding:8px 12px;font-size:13px">Ghim</button>
-            </div>
-            <label class="chk" style="margin-top:8px">
-              <input type="checkbox" id="autoPinChk">
-              <span><b>Chế độ nhanh</b></span>
-            </label>
-            <label class="chk" style="margin-top:6px">
-              <input type="checkbox" id="autoMicStep2" checked>
-              <span>Tự bật MIC hỏi hồ sơ của đơn vị nào ở Bước 2</span>
-            </label>
-          </div>
+          <div id="mgrBody" class="hide" style="margin-top:10px">
 
-          <div>
-            <div class="row" style="justify-content:space-between">
-              <span class="mut" style="font-weight:600">Chọn nhanh người quản lý:</span>
-              <button id="addQuickMgrBtn" class="sec" style="padding:3px 9px;font-size:12px">+ Thêm</button>
+            <div id="step2Box" class="step2-box hide">
+              <span>Đang chờ tên <b>Người quản lý</b> cho:</span>
+              <strong id="step2Target">—</strong>
+              <div class="row" style="margin-top:8px;flex-wrap:wrap">
+                <span class="mut" style="color:inherit">Đọc, gõ ở trên hoặc bấm nút nhanh bên dưới</span>
+                <button id="skipMgrBtn" class="sec" style="padding:4px 10px;font-size:12px;margin-left:auto">Bỏ qua</button>
+              </div>
             </div>
-            <div id="quickMgrChips" class="chips"></div>
-            <p id="quickMgrEmpty" class="mut" style="margin:6px 0 0;font-size:12.5px">
-              Bấm "+ Thêm" để tạo nút chọn nhanh.
-            </p>
-          </div>
 
-          <div id="mgrSummaryWrap" class="hide" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)">
-            <span class="mut" style="font-weight:600">Phân bổ theo người quản lý:</span>
-            <div id="mgrSummary" class="chips" style="margin-top:6px"></div>
+            <div id="pinBox" class="pin-box">
+              <div class="row">
+                <input type="text" id="pinnedMgrInput" placeholder="Tên người quản lý đang ghim..."
+                  style="padding:8px 10px;font-size:14px">
+                <button id="pinToggleBtn" class="mgr-btn" style="padding:8px 12px;font-size:13px">Ghim</button>
+              </div>
+              <label class="chk" style="margin-top:8px">
+                <input type="checkbox" id="autoPinChk">
+                <span><b>Chế độ nhanh</b></span>
+              </label>
+              <label class="chk" style="margin-top:6px">
+                <input type="checkbox" id="autoMicStep2" checked>
+                <span>Tự bật MIC hỏi hồ sơ của đơn vị nào ở Bước 2</span>
+              </label>
+            </div>
+
+            <div>
+              <div class="row" style="justify-content:space-between">
+                <span class="mut" style="font-weight:600">Chọn nhanh người quản lý:</span>
+                <button id="addQuickMgrBtn" class="sec" style="padding:3px 9px;font-size:12px">+ Thêm</button>
+              </div>
+              <div id="quickMgrChips" class="chips"></div>
+              <p id="quickMgrEmpty" class="mut" style="margin:6px 0 0;font-size:12.5px">
+                Bấm "+ Thêm" để tạo nút chọn nhanh.
+              </p>
+            </div>
+
+            <div id="mgrSummaryWrap" class="hide" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd)">
+              <span class="mut" style="font-weight:600">Phân bổ theo người quản lý:</span>
+              <div id="mgrSummary" class="chips" style="margin-top:6px"></div>
+            </div>
+
           </div>
         </div>
 
@@ -195,9 +214,7 @@
               title="Xuất lại danh sách gốc kèm bôi vàng thí sinh và cột Người quản lý">
               Xuất DS gốc (Bôi vàng + QL)
             </button>
-            <button id="exp" class="sec" title="Xuất danh sách các tên bị thiếu">
-              Xuất DS thiếu
-            </button>
+            <button id="exp" class="sec" title="Xuất danh sách các tên bị thiếu">Xuất DS thiếu</button>
             <button id="reset" class="sec">Làm lại</button>
           </div>
         </div>
@@ -211,7 +228,7 @@
         </div>
       </div>
 
-      <!-- CỘT PHẢI: XEM LIVE KẾ BÊN -->
+      <!-- CỘT PHẢI: BẢNG LIVE -->
       <section class="card live-pane" aria-label="Xem live bảng Excel đang tô màu">
         <div class="live-head">
           <div class="live-title">
@@ -224,7 +241,6 @@
           </div>
         </div>
 
-        <!-- THẺ ĐỐI CHIẾU NHANH -->
         <div id="spotlightCard" class="spotlight hide">
           <div class="spotlight-top">
             <div>
@@ -268,7 +284,7 @@
     </div>
   </main>
 
-  <!-- AI TƯ VẤN (FLOATING CHAT) -->
+  <!-- CHAT -->
   <button class="ai-fab" onclick="toggleChat()">CHAT VỚI TÔI</button>
   <div id="aiChatBox" class="ai-box hide">
     <div class="ai-head">
@@ -276,24 +292,22 @@
       <button onclick="toggleChat()" style="background:transparent;padding:2px 6px;color:#fff">✕</button>
     </div>
     <div class="ai-msgs" id="aiMsgs">
-      <div class="msg bot">Xin chào! Bạn cần tra cứu thông tin về?
-      </div>
+      <div class="msg bot">Xin chào! Bạn cần tra cứu thông tin về?</div>
     </div>
     <div class="ai-quick">
-  <button onclick="askAI('Hướng dẫn sử dụng AI Website')">Sử dụng AI Website</button>
-  <button onclick="askAI('Học phí bằng A1, A?')">Học phí A1/A</button>
-  <button onclick="askAI('Thủ tục hồ sơ?')">Thủ tục hồ sơ</button>
-  <button onclick="askAI('Lịch thi gần nhất?')">Lịch thi</button>
-</div>
-
+      <button onclick="askAI('Hướng dẫn sử dụng AI Website')">Sử dụng AI Website</button>
+      <button onclick="askAI('Học phí bằng A1, A?')">Học phí A1/A</button>
+      <button onclick="askAI('Thủ tục hồ sơ?')">Thủ tục hồ sơ</button>
+      <button onclick="askAI('Lịch thi gần nhất?')">Lịch thi</button>
+    </div>
     <div class="ai-input">
-      <input type="text" id="aiInput" placeholder="Nhập câu hỏi..."
-        onkeydown="if(event.key==='Enter')sendAI()">
+      <input type="text" id="aiInput" placeholder="Nhập câu hỏi..." onkeydown="if(event.key==='Enter')sendAI()">
       <button onclick="sendAI()">Gửi</button>
     </div>
   </div>
 
   <script defer src="js/app.js"></script>
+  <script defer src="js/ai-match.js"></script>
   <script defer src="js/v2-modules.js"></script>
 </body>
 

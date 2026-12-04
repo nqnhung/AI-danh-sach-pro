@@ -9,6 +9,7 @@ let quickManagers=[];
 let pinnedManager='';
 let autoPin=false;
 let autoMicStep2=true;
+let mgrOn=false;
 
 let handsFree=false;
 let soundMode='beep'; // 'beep' | 'voice' | 'mute'
@@ -72,8 +73,16 @@ function tokenSim(a,b){
   return hits/Math.max(ta.length,tb.length);
 }
 
-const sim=(a,b)=>Math.max(1-lev(a,b)/Math.max(a.length,b.length,1),tokenSim(a,b)*0.96);
+// Gom các âm hay bị nghe nhầm: tr/ch, x/s, d/gi/r, l/n...
+const PN=s=>N(s).split(' ').map(w=>w
+  .replace(/^tr/,'ch').replace(/^x/,'s').replace(/^gi/,'d')
+  .replace(/^r/,'d').replace(/^l/,'n').replace(/^ngh/,'ng')
+  .replace(/^k(?=[eiy])/,'c').replace(/y/g,'i')).join(' ');
 
+const sim=(a,b)=>{
+  const f=(x,y)=>Math.max(1-lev(x,y)/Math.max(x.length,y.length,1),tokenSim(x,y)*0.96);
+  return Math.max(f(a,b),f(PN(a),PN(b))*0.98);
+};
 // === THEME ===
 (function initTheme(){
   try{
@@ -321,6 +330,7 @@ function undoLast(){
   log=snap.log;
   pendingMgrRow=snap.pendingMgrRow;
   lastSpotlightRow=snap.lastSpotlightRow;
+  
   updateStep2UI();
   updateSpotlight(lastSpotlightRow);
   updateUndoBtn();
@@ -349,7 +359,7 @@ function save(){
       hdrCount:+$('hdrCount').value,hdrManual,
       foundRows:[...foundRows],
       rowManagers,quickManagers,pinnedManager,
-      autoPin,autoMicStep2,handsFree,soundMode,
+      autoPin,autoMicStep2,handsFree,soundMode,mgrOn,
       missing,log
     }));
   }catch(e){}
@@ -426,6 +436,7 @@ function load(){
     autoPin=Boolean(d.autoPin);
     autoMicStep2=d.autoMicStep2!==undefined?Boolean(d.autoMicStep2):true;
     handsFree=Boolean(d.handsFree);
+    mgrOn=Boolean(d.mgrOn);
     soundMode=d.soundMode||'beep';
     colManual=Boolean(d.colManual);
     hdrManual=Boolean(d.hdrManual);
@@ -666,6 +677,15 @@ $('addQuickMgrBtn').onclick=()=>{
   const v=prompt('Nhập tên người quản lý muốn thêm vào danh sách chọn nhanh:');
   if(v&&v.trim())addQuickManager(v.trim());
 };
+function syncMgrUI(){
+  $('mgrOn').checked=mgrOn;
+  $('mgrBody').classList.toggle('hide',!mgrOn);
+}
+$('mgrOn').onchange=()=>{
+  mgrOn=$('mgrOn').checked;
+  if(!mgrOn){pendingMgrRow=null;updateStep2UI();}
+  syncMgrUI();save();
+};
 
 function updateStep2UI(){
   const box=$('step2Box'),q=$('q');
@@ -727,6 +747,7 @@ function unmarkRow(rowIdx){
 }
 
 function splitStudentAndManager(raw){
+  if(!mgrOn)return {student:raw.trim(),inlineMgr:''};
   const m1=raw.match(/^(.+?)\s*(?:-|–|\/|\|)\s*(.+)$/);
   if(m1)return {student:m1[1].trim(),inlineMgr:m1[2].trim()};
   const m2=raw.match(/^(.+?)\s+(?:người quản lý|quản lý)\s+(.+)$/i);
@@ -780,6 +801,15 @@ function checkOrAssign(raw,viaMic=false){
   if(!nameEntries.length){$('msg').textContent='Hãy import danh sách trước.';return;}
   $('msg').textContent='';
 
+  // Nhiều tên một câu -> AI tách; lỗi thì quay về dò thường
+  if(window.aiShouldBatch&&aiShouldBatch(text)){
+    aiMatch(text,viaMic,()=>localMatch(text,viaMic,false));
+    return;
+  }
+  localMatch(text,viaMic,true);
+}
+
+function localMatch(text,viaMic,allowAI){
   const {student,inlineMgr}=splitStudentAndManager(text);
   const n=N(student);
   if(!n)return;
@@ -805,9 +835,15 @@ function checkOrAssign(raw,viaMic=false){
     return;
   }
 
+  // Không khớp chính xác -> nhờ AI sửa lỗi nghe nhầm (nếu bật)
+  if(allowAI&&window.aiEnabled&&aiEnabled()){
+    aiMatch(text,viaMic,()=>localMatch(text,viaMic,false));
+    return;
+  }
+
   const cand=nameEntries
     .map(e=>[sim(n,e.norm),e])
-    .filter(x=>x[0]>=0.80)
+    .filter(x=>x[0]>=0.68)
     .sort((a,b)=>b[0]-a[0])
     .slice(0,4);
 
@@ -840,7 +876,13 @@ function completeStudentMatch(rowIdx,inlineMgr,viaMic){
 
   updateSpotlight(rowIdx);
   animatePaintForRow(rowIdx);
-
+  if(!mgrOn){
+    const mt=buildRowMetaSummary(rowIdx);
+    showResult('ok','CÓ: '+entry.name+(mt?(' ('+mt+')'):''),'Đã tô vàng Dòng '+(rowIdx+1));
+    setLiveBanner('done','Đã tô '+entry.name+' (Dòng '+(rowIdx+1)+').');
+    notifyFeedback('ok','Có rồi',resumeMic(200));
+    return;
+  }
   if(inlineMgr){
     assignManagerToRow(rowIdx,inlineMgr,false,true);
     notifyFeedback('mgr','Có rồi, đã ghi quản lý '+inlineMgr,resumeMic(200));
@@ -1322,4 +1364,4 @@ if(!SR){
 }
 
 // === KHỞI TẠO ===
-load();updatePinUI();updateStep2UI();updateUndoBtn();render();renderLiveTable();renderQuickManagers();loadVoices();
+load();syncMgrUI();updatePinUI();updateStep2UI();updateUndoBtn();render();renderLiveTable();renderQuickManagers();loadVoices();
