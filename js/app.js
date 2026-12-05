@@ -361,9 +361,9 @@ document.getElementById('btnClearSession')?.addEventListener('click', () => {
   if (typeof mgrPaintingRows !== 'undefined') mgrPaintingRows.clear();
   if (typeof nameEntries !== 'undefined') nameEntries.length = 0;
 
-  // 3. Xóa bộ nhớ lưu trữ cục bộ của trình duyệt (nếu web có dùng localStorage/sessionStorage để tự lưu)
-  localStorage.clear();
-  sessionStorage.clear();
+  // 3. Chỉ xóa dữ liệu phiên dò (khóa 'dohs').
+  //    Giữ lại Gemini API key, giao diện Sáng/Tối và giọng đọc đã chọn để không phải nhập lại.
+  try { localStorage.removeItem('dohs'); sessionStorage.clear(); } catch (e) {}
 
   // 4. Tải lại trang để giao diện sạch sẽ hoàn toàn như mới mở
   location.reload();
@@ -1300,17 +1300,19 @@ function exportHighlightedExcel(){
   XLSX.utils.book_append_sheet(wb,ws,'Danh sách đã dò');
   downloadBlob(XLSX.write(wb,{bookType:'xlsx',type:'array'}),'danh-sach-da-do.xlsx','Đã xuất file danh sách gốc có bôi vàng và cột Người quản lý.');
 }
-$('expChecked').onclick=exportHighlightedExcel;
-$('liveExpBtn').onclick=exportHighlightedExcel;
+// Gắn sự kiện an toàn: nút nào bị xóa khỏi HTML thì bỏ qua, không làm hỏng cả trang
+const onClick=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+onClick('expChecked',exportHighlightedExcel);
+onClick('liveExpBtn',exportHighlightedExcel);
 
-$('exp').onclick=()=>{
+onClick('exp',()=>{
   if(!missing.length){$('msg').textContent='Chưa có tên thiếu để xuất.';return;}
   const ws=XLSX.utils.aoa_to_sheet([['STT','Họ tên'],...missing.map((m,i)=>[i+1,m])]);
   ws['!cols']=[{wch:6},{wch:36}];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Thiếu');
   downloadBlob(XLSX.write(wb,{bookType:'xlsx',type:'array'}),'ten-thieu.xlsx','Đã xuất file danh sách thiếu.');
-};
+});
 
 // === MICROPHONE ===
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
