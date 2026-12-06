@@ -133,12 +133,17 @@ function playBeep(kind){
   try{(BEEPS[kind]||[]).forEach(t=>playTone(...t));}catch(e){}
 }
 
+// Khi loa đang đọc "Có rồi..." thì mic (đang nghe liên tục) phải bỏ qua, kẻo tưởng là tên thí sinh
+let fbQuietUntil=0;
+const feedbackPlaying=()=>Date.now()<fbQuietUntil;
+
 function notifyFeedback(kind,spokenText,onDone){
   if(soundMode==='beep'){
     playBeep(kind);
     if(onDone)setTimeout(onDone,220);
   }else if(soundMode==='voice'){
-    say(spokenText,onDone);
+    fbQuietUntil=Infinity;
+    say(spokenText,()=>{fbQuietUntil=Date.now()+700;if(onDone)onDone();});
   }else if(onDone){
     setTimeout(onDone,150);
   }
@@ -1324,7 +1329,10 @@ function startMicOnce(){
   manualStopMic=false;
   const cur=new SR();
   rec=cur;
-  cur.lang='vi-VN';cur.interimResults=false;cur.maxAlternatives=5;
+  // "Đọc liên tục": giữ MỘT phiên mic mở suốt, không tắt/bật lại sau mỗi tên.
+  // Mỗi lần bật lại mic là một lần trình duyệt có thể hỏi quyền, nên bật ít lần hơn = ít hỏi hơn.
+  const cont=handsFree;
+  cur.lang='vi-VN';cur.interimResults=false;cur.maxAlternatives=5;cur.continuous=cont;
   const release=()=>{if(rec===cur){rec=null;setMic(false);}};
 
   cur.onstart=()=>{
@@ -1335,14 +1343,18 @@ function startMicOnce(){
       :'Đang nghe… hãy đọc tên thí sinh.';
   };
   cur.onresult=e=>{
-    const alts=[];
-    const res0=e.results[0];
-    for(let i=0;i<res0.length;i++){
-      const tr=str(res0[i].transcript);
-      if(tr&&!alts.includes(tr))alts.push(tr);
+    for(let k=e.resultIndex;k<e.results.length;k++){
+      const res=e.results[k];
+      if(!res.isFinal)continue;
+      if(cont&&feedbackPlaying())continue; // đây là tiếng loa của chính trang web, bỏ qua
+      const alts=[];
+      for(let i=0;i<res.length;i++){
+        const tr=str(res[i].transcript);
+        if(tr&&!alts.includes(tr))alts.push(tr);
+      }
+      if(!cont)release();
+      if(alts.length)checkOrAssignFromSpeech(alts);
     }
-    release();
-    if(alts.length)checkOrAssignFromSpeech(alts);
   };
   cur.onerror=e=>{
     release();
@@ -1365,7 +1377,12 @@ function startMicOnce(){
       if(handsFree&&!manualStopMic)scheduleHandsFreeMic(700);
     }
   };
-  cur.onend=release;
+  cur.onend=()=>{
+    const stillMine=rec===cur;
+    release();
+    // Chrome tự ngắt phiên sau một lúc im lặng -> mở lại ngay nếu đang Đọc liên tục
+    if(cont&&stillMine&&handsFree&&!manualStopMic)scheduleHandsFreeMic(300);
+  };
   try{cur.start();}catch(e){release();}
 }
 

@@ -1,78 +1,287 @@
-let examQueues = [
-  { id: "P1", name: "Phòng Lý thuyết 01 (Tối đa 20)", max: 20, list: [] },
-  { id: "X1", name: "Xe Sa hình 01 - Hạng B2 (Tối đa 10)", max: 10, list: [] },
-  { id: "X2", name: "Xe Sa hình 02 - Hạng B1/C (Tối đa 10)", max: 10, list: [] }
+// ================== XẾP LƯỢT THI + QUÉT CCCD ==================
+// Luồng của mỗi thí sinh (đã tô ở Tab 1):
+//   Đang chờ  --quét lần 1-->  Đang thi lý thuyết (ở Phòng Lý thuyết)
+//             --quét lần 2-->  Đang thi sa hình   (tự chuyển sang xe đúng HẠNG: A -> xe A, A1 -> xe A1)
+//             --quét lần 3-->  Hoàn thành
+
+const QUEUE_KEY = 'dohsQueue2';
+// Muốn thêm xe / đổi hạng thì sửa ở đây. "hang" là danh sách hạng được thi trên xe đó.
+const QUEUE_ROOMS = [
+  { id: "P1", kind: "theory", name: "Phòng Lý thuyết 01 (Tối đa 25)", max: 25 },
+  { id: "X1", kind: "prac", hang: ["A1"], name: "Xe Sa hình 01 - Hạng A1 (Tối đa 10)", max: 10 },
+  { id: "X2", kind: "prac", hang: ["A"], name: "Xe Sa hình 02 - Hạng A (Tối đa 10)", max: 10 }
 ];
+const Q_LABELS = { wait: "Đang chờ", theory: "Đang thi lý thuyết", prac: "Đang thi sa hình", done: "Hoàn thành" };
+const Q_ORDER = ["wait", "theory", "prac", "done"];
+
+let examQueues = QUEUE_ROOMS.map(r => ({ ...r, list: [] }));
+try {
+  const saved = JSON.parse(localStorage.getItem(QUEUE_KEY) || 'null');
+  if (Array.isArray(saved)) examQueues.forEach(r => {
+    const s = saved.find(x => x.id === r.id);
+    if (s && Array.isArray(s.list)) r.list = s.list.filter(c => Q_ORDER.includes(c.status));
+  });
+} catch (e) { }
+const saveQueue = () => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(examQueues)); } catch (e) { } };
+
+const qEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const onlyDigits = s => String(s ?? '').replace(/\D/g, '');
+const hhmm = t => t ? new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
+const normHang = h => String(h ?? '').replace(/\s+/g, '').toUpperCase();
+
+function cccdColIdx() { try { return detectMetaCols().cccd; } catch (e) { return -1; } }
+function hangColIdx() { try { return detectMetaCols().lic; } catch (e) { return -1; } }
+
+const theoryIdx = () => examQueues.findIndex(r => r.kind === 'theory');
+const carIdx = hang => examQueues.findIndex(r => r.kind === 'prac' && r.hang.map(normHang).includes(normHang(hang)));
+const roomOf = c => examQueues.findIndex(r => r.list.includes(c));
 
 function switchTab(t) {
   const ws = document.querySelector(".workspace");
   const tab2 = document.getElementById("viewTab2");
+  const tab3 = document.getElementById("viewTab3");
   const headingWrap = document.getElementById("tab2HeadingWrap");
   if (ws) ws.classList.toggle("hide", t !== 1);
   if (tab2) tab2.classList.toggle("hide", t !== 2);
+  if (tab3) tab3.classList.toggle("hide", t !== 3);
   if (headingWrap) headingWrap.classList.toggle("hide", t === 1);
-
-  const b1 = document.getElementById("tabBtn1");
-  const b2 = document.getElementById("tabBtn2");
-  const b3 = document.getElementById("tabBtn3");
-  if (b1) b1.classList.toggle("active", t === 1);
-  if (b2) b2.classList.toggle("active", t === 2);
-  if (b3) b3.classList.toggle("active", t === 3);
-
+  [1, 2, 3].forEach(i => {
+    const b = document.getElementById("tabBtn" + i);
+    if (b) b.classList.toggle("active", t === i);
+  });
   const titleEl = document.getElementById("pageMainTitle");
   if (titleEl) {
     titleEl.textContent = t === 2
       ? "Điều phối & Xếp lượt thi"
       : (t === 3 ? "Tool Kết File" : "Dò danh sách hồ sơ");
   }
-  if (t === 2) renderQueueRooms();
+  if (t === 2) {
+    renderQueueRooms();
+    setTimeout(() => { const i = document.getElementById("cccdScan"); if (i) i.focus(); }, 50);
+  }
 }
 
+// Tạo thí sinh từ một dòng Excel
+function makeCandidate(rIdx) {
+  const colSel = document.getElementById("col");
+  const parsed = colSel ? parseInt(colSel.value, 10) : NaN;
+  const cIdx = Number.isNaN(parsed) ? 0 : parsed;
+  const cc = cccdColIdx(), hc = hangColIdx();
+  const row = rows[rIdx] || [];
+  const name = String(row[cIdx] ?? '').trim();
+  if (!name) return null;
+  return {
+    row: rIdx, name,
+    cccd: cc >= 0 ? onlyDigits(row[cc]) : "",
+    hang: hc >= 0 ? normHang(row[hc]) : "",
+    status: "wait", tTheory: 0, tPrac: 0, tDone: 0
+  };
+}
+
+const inQueue = c => examQueues.some(r => r.list.some(x => (c.row >= 0 && x.row === c.row) || (c.row < 0 && x.cccd === c.cccd)));
+
+// Thêm các thí sinh "Đã tô" chưa có trong hàng chờ vào Phòng Lý thuyết (không xóa ai đang thi)
 function autoAssignQueue() {
   let pool = [];
   if (typeof foundRows !== "undefined" && typeof rows !== "undefined" && foundRows.size > 0) {
-    const colSel = document.getElementById("col");
-    const parsed = colSel ? parseInt(colSel.value, 10) : NaN;
-    const cIdx = Number.isNaN(parsed) ? 0 : parsed;
-    pool = [...foundRows]
-      .map(rIdx => (rows[rIdx] && rows[rIdx][cIdx]) ? String(rows[rIdx][cIdx]).trim() : "")
-      .filter(Boolean);
+    pool = [...foundRows].sort((a, b) => a - b).map(makeCandidate).filter(Boolean);
   }
   if (!pool.length) {
     alert("Chưa có thí sinh nào được 'Đã tô' ở Tab 1! Hệ thống dùng danh sách mẫu để bạn xem thử.");
-    pool = ["TRẦN QUANG MINH", "TRẦN VĂN NHẪN", "ĐÀO HẢI QUÂN", "NGUYỄN THỊ KIỀU YẾN"];
+    pool = ["TRẦN QUANG MINH", "TRẦN VĂN NHẪN", "ĐÀO HẢI QUÂN", "NGUYỄN THỊ KIỀU YẾN"].map((name, i) =>
+      ({ row: -1, name, cccd: "00109900000" + i, hang: i % 2 ? "A1" : "A", status: "wait", tTheory: 0, tPrac: 0, tDone: 0 }));
   }
-  examQueues.forEach(r => r.list = []);
-  pool.forEach((name, idx) => {
-    const room = examQueues[idx % examQueues.length];
-    if (room.list.length < room.max) room.list.push({ name, status: idx < 3 ? "run" : "wait" });
+  const tIdx = theoryIdx();
+  const room = examQueues[tIdx];
+  let added = 0, left = 0, already = 0;
+  pool.forEach(p => {
+    if (inQueue(p)) { already++; return; }
+    if (room.list.length < room.max) { room.list.push(p); added++; } else left++;
   });
+  saveQueue();
   renderQueueRooms();
+  const noCccd = pool.filter(p => !p.cccd).length;
+  const noHang = pool.filter(p => !p.hang).length;
+  queueMsg(left || noCccd || noHang ? 'warn' : 'ok',
+    'Đã thêm ' + added + ' thí sinh vào ' + room.name.replace(/\s*\(.*\)/, '') + '.' +
+    (already ? ' ' + already + ' người đã có sẵn.' : '') +
+    (left ? ' ' + left + ' người chưa có chỗ (phòng đầy) — khi quét CCCD họ sẽ tự vào phòng.' : '') +
+    (noCccd ? ' ' + noCccd + ' người không có số CCCD trong file.' : '') +
+    (noHang ? ' ' + noHang + ' người không có Hạng trong file (không biết sang xe nào).' : ''));
+}
+
+// Đổi trạng thái + tự chuyển phòng. Trả về lỗi (chuỗi) nếu không làm được.
+function applyStage(c, stage) {
+  const from = roomOf(c);
+  let to = from;
+  if (stage === "wait" || stage === "theory") to = theoryIdx();
+  else {
+    if (!c.hang) return 'Thí sinh ' + c.name + ' chưa có Hạng trong file Excel nên không biết sang xe nào.';
+    to = carIdx(c.hang);
+    if (to < 0) return 'Chưa có xe sa hình cho hạng ' + c.hang + '. Thêm xe trong QUEUE_ROOMS (đầu file v2-modules.js).';
+  }
+  if (to !== from) {
+    if (from >= 0) examQueues[from].list.splice(examQueues[from].list.indexOf(c), 1);
+    examQueues[to].list.push(c);
+  }
+  const now = Date.now();
+  c.status = stage;
+  if (stage === "wait") { c.tTheory = c.tPrac = c.tDone = 0; }
+  else if (stage === "theory") { c.tTheory = now; c.tPrac = c.tDone = 0; }
+  else if (stage === "prac") { if (!c.tTheory) c.tTheory = now; c.tPrac = now; c.tDone = 0; }
+  else { if (!c.tTheory) c.tTheory = now; if (!c.tPrac) c.tPrac = now; c.tDone = now; }
+  saveQueue();
+  renderQueueRooms();
+  return '';
 }
 
 function cycleStatus(rIdx, cIdx) {
-  const order = ["wait", "run", "done"];
-  const cur = examQueues[rIdx].list[cIdx].status;
-  examQueues[rIdx].list[cIdx].status = order[(order.indexOf(cur) + 1) % 3];
-  renderQueueRooms();
+  const c = examQueues[rIdx].list[cIdx];
+  const err = applyStage(c, Q_ORDER[(Q_ORDER.indexOf(c.status) + 1) % Q_ORDER.length]);
+  if (err) queueMsg('err', err);
 }
 
-function resetQueue() { examQueues.forEach(r => r.list = []); renderQueueRooms(); }
+function resetQueue() {
+  if (examQueues.some(r => r.list.length) && !confirm("Xóa toàn bộ danh sách xếp lượt?")) return;
+  examQueues.forEach(r => r.list = []);
+  saveQueue();
+  renderQueueRooms();
+  queueMsg('', '');
+}
+
+// Máy quét QR thẻ CCCD gửi "số CCCD|số CMND|Họ tên|..." -> lấy phần đầu
+const parseCccdInput = raw => onlyDigits(String(raw || '').split('|')[0]);
+
+function findInQueue(digits) {
+  const hits = [];
+  examQueues.forEach(r => r.list.forEach(c => {
+    if (c.cccd && (c.cccd === digits || (digits.length >= 4 && digits.length < 12 && c.cccd.endsWith(digits)))) hits.push(c);
+  }));
+  return hits;
+}
+
+// Quét người đã tô ở Tab 1 nhưng chưa được xếp (vd. phòng đầy) -> tự vào Phòng Lý thuyết
+function pullFromSheet(digits) {
+  const cc = cccdColIdx();
+  if (cc < 0 || typeof rows === 'undefined' || typeof foundRows === 'undefined') return null;
+  const m = [];
+  rows.forEach((row, r) => {
+    if (!row || !foundRows.has(r)) return;
+    const d = onlyDigits(row[cc]);
+    if (d && (d === digits || (digits.length >= 4 && digits.length < 12 && d.endsWith(digits)))) m.push(r);
+  });
+  if (m.length !== 1) return m.length ? 'dup' : null;
+  const c = makeCandidate(m[0]);
+  if (!c || inQueue(c)) return null;
+  examQueues[theoryIdx()].list.push(c);
+  return c;
+}
+
+function handleCccdScan() {
+  const inp = document.getElementById("cccdScan");
+  if (!inp) return;
+  const digits = parseCccdInput(inp.value);
+  inp.value = "";
+  inp.focus();
+  if (!digits) return;
+  if (digits.length < 4) { queueMsg('warn', 'Nhập ít nhất 4 số cuối hoặc đủ 12 số CCCD.'); return; }
+
+  let hits = findInQueue(digits);
+  if (hits.length > 1) {
+    queueMsg('warn', 'Có ' + hits.length + ' thí sinh cùng đuôi "' + digits + '": ' + hits.map(h => h.name).join(', ') + '. Hãy nhập đủ 12 số.');
+    beep('warn'); return;
+  }
+  if (!hits.length) {
+    const pulled = pullFromSheet(digits);
+    if (pulled === 'dup') { queueMsg('warn', 'Có nhiều thí sinh cùng đuôi "' + digits + '". Hãy nhập đủ 12 số.'); beep('warn'); return; }
+    if (pulled) hits = [pulled];
+  }
+  if (!hits.length) {
+    let note = '';
+    try {
+      const cc = cccdColIdx();
+      if (cc < 0 && rows.length) note = ' File Excel chưa có cột CCCD / Số định danh.';
+      else if (cc >= 0 && rows.some(row => row && onlyDigits(row[cc]) === digits)) note = ' Người này có trong file nhưng chưa được tô ở Tab 1.';
+    } catch (e) { }
+    queueMsg('err', 'Không tìm thấy CCCD ' + digits + '.' + note);
+    beep('miss'); return;
+  }
+
+  const c = hits[0];
+  if (c.status === "done") {
+    queueMsg('warn', c.name + ' đã Hoàn thành lúc ' + hhmm(c.tDone) + '. Bấm vào nhãn trạng thái nếu cần sửa.');
+    beep('warn'); return;
+  }
+  const next = Q_ORDER[Q_ORDER.indexOf(c.status) + 1];
+  const err = applyStage(c, next);
+  if (err) { queueMsg('err', err); beep('miss'); return; }
+  const t = next === 'theory' ? c.tTheory : next === 'prac' ? c.tPrac : c.tDone;
+  queueMsg('ok', c.name + ' → ' + Q_LABELS[next] + ' (' + hhmm(t) + ') · ' + examQueues[roomOf(c)].name.replace(/\s*\(.*\)/, ''));
+  beep(next === 'done' ? 'mgr' : 'ok');
+  const el = document.querySelector('[data-cccd="' + c.cccd + '"]');
+  if (el) { el.scrollIntoView({ block: 'nearest' }); el.classList.add('q-flash'); }
+}
+
+function beep(kind) { try { if (typeof playBeep === 'function') playBeep(kind); } catch (e) { } }
+
+function queueMsg(kind, text) {
+  const el = document.getElementById("cccdMsg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'res ' + (kind === 'ok' ? 'ok' : kind === 'err' ? 'no' : kind === 'warn' ? 'wa' : 'hide');
+}
+
+(function mountCccdBox() {
+  const tab2 = document.getElementById("viewTab2");
+  const card = tab2 && tab2.querySelector(".card");
+  if (!card || document.getElementById("cccdScan")) return;
+  const box = document.createElement("div");
+  box.style.cssText = "margin-top:12px;padding-top:12px;border-top:1px solid var(--bd-soft)";
+  box.innerHTML =
+    '<div class="row" style="flex-wrap:wrap">' +
+    '<input type="text" id="cccdScan" inputmode="numeric" autocomplete="off" ' +
+    'placeholder="Quét QR thẻ CCCD hoặc nhập số CCCD (đủ 12 số hoặc 4–6 số cuối) rồi Enter" style="flex:1;min-width:220px">' +
+    '<button type="button" id="cccdGo">Cập nhật</button></div>' +
+    '<div class="mut" style="margin-top:6px">Lần 1: <b>Đang thi lý thuyết</b> · Lần 2: <b>Đang thi sa hình</b> (tự sang xe đúng hạng) · Lần 3: <b>Hoàn thành</b></div>' +
+    '<div id="cccdMsg" class="hide"></div>';
+  card.appendChild(box);
+  document.getElementById("cccdGo").onclick = handleCccdScan;
+  document.getElementById("cccdScan").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); handleCccdScan(); } });
+
+  const st = document.createElement("style");
+  st.textContent = '.q-item .q-meta{display:block;font-size:11.5px;color:var(--mut);margin-top:2px}' +
+    '.q-item.q-flash{animation:qFlash 1.2s ease}' +
+    '@keyframes qFlash{0%{box-shadow:0 0 0 3px var(--hl-ring)}100%{box-shadow:0 0 0 0 transparent}}' +
+    '.q-badge{white-space:nowrap}' +
+    '.q-theory{background:var(--col-accent);color:var(--ac)}' +
+    '.q-prac{background:var(--mgrb);color:var(--mgr)}' +
+    '.tag.over{background:var(--nob);color:var(--no)}';
+  document.head.appendChild(st);
+})();
 
 function renderQueueRooms() {
-  const labels = { wait: "Đang chờ", run: "Đang thi", done: "Hoàn thành" };
   const el = document.getElementById("queueRooms");
   if (!el) return;
-  el.innerHTML = examQueues.map((r, rIdx) => `
+  el.innerHTML = examQueues.map((r, rIdx) => {
+    const cnt = s => r.list.filter(c => c.status === s).length;
+    const parts = r.kind === 'theory'
+      ? ['Chờ ' + cnt('wait'), 'Đang thi LT ' + cnt('theory')]
+      : ['Đang thi ' + cnt('prac'), 'Hoàn thành ' + cnt('done')];
+    return `
     <div class="room-card">
-      <div class="room-head"><strong>${r.name}</strong><span class="tag ok">${r.list.length}/${r.max}</span></div>
-      ${r.list.length === 0 ? `<div class="mut">Chưa có thí sinh. Bấm <b>Xếp lượt tự động</b> để lấy danh sách đã tô từ Tab 1.</div>` :
-        r.list.map((c, cIdx) => `
-          <div class="q-item">
-            <span><b>#${cIdx + 1}</b> ${c.name}</span>
-            <span class="q-badge q-${c.status}" onclick="cycleStatus(${rIdx},${cIdx})" title="Bấm để đổi trạng thái">${labels[c.status]}</span>
+      <div class="room-head"><strong>${qEsc(r.name)}</strong><span class="tag ${r.list.length > r.max ? 'over' : 'ok'}">${r.list.length}/${r.max}</span></div>
+      ${r.list.length ? `<div class="mut" style="margin:-2px 0 8px">${parts.join(' · ')}</div>` : ''}
+      ${r.list.length === 0
+        ? `<div class="mut">${r.kind === 'theory' ? 'Chưa có thí sinh. Bấm <b>Xếp lượt tự động</b> để lấy danh sách đã tô từ Tab 1.' : 'Thí sinh hạng ' + qEsc(r.hang.join('/')) + ' sẽ tự chuyển sang đây sau khi thi xong lý thuyết.'}</div>`
+        : r.list.map((c, cIdx) => `
+          <div class="q-item" data-cccd="${qEsc(c.cccd)}">
+            <span><b>#${cIdx + 1}</b> ${qEsc(c.name)}${c.hang ? ' <span class="mut">· ' + qEsc(c.hang) + '</span>' : ''}
+              <span class="q-meta">${c.cccd ? 'CCCD …' + qEsc(c.cccd.slice(-5)) : 'Không có CCCD'}${c.tTheory ? ' · LT ' + hhmm(c.tTheory) : ''}${c.tPrac ? ' · SH ' + hhmm(c.tPrac) : ''}${c.tDone ? ' · Xong ' + hhmm(c.tDone) : ''}</span>
+            </span>
+            <span class="q-badge q-${c.status}" onclick="cycleStatus(${rIdx},${cIdx})" title="Bấm để đổi trạng thái">${Q_LABELS[c.status]}</span>
           </div>`).join("")}
-    </div>`).join("");
+    </div>`;
+  }).join("");
 }
 
 function toggleChat() {
