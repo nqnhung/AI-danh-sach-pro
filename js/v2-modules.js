@@ -24,6 +24,16 @@ try {
 } catch (e) { }
 const saveQueue = () => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(examQueues)); } catch (e) { } };
 
+// [SỬA] Hàng chờ thi nhận diện thí sinh bằng SỐ DÒNG của file Excel. Khi nạp file mới,
+// số dòng cũ không còn đúng nữa nên phải dọn hàng chờ (app.js gọi 2 hàm dưới đây).
+function hasQueueData() { return examQueues.some(r => r.list.length > 0); }
+function clearQueueSilently() {
+  examQueues.forEach(r => r.list = []);
+  saveQueue();
+  if (typeof renderQueueRooms === 'function') renderQueueRooms();
+  if (typeof queueMsg === 'function') queueMsg('', '');
+}
+
 const qEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const onlyDigits = s => String(s ?? '').replace(/\D/g, '');
 const hhmm = t => t ? new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -294,22 +304,28 @@ function askAI(q) {
   inp.value = q;
   sendAI();
 }
-function sendAI() {
-  const inp = document.getElementById("aiInput");
-  const box = document.getElementById("aiMsgs");
-  if (!inp || !box) return;
-  const q = inp.value.trim();
-  if (!q) return;
 
-  const userDiv = document.createElement("div");
-  userDiv.className = "msg usr";
-  userDiv.textContent = q;
-  box.appendChild(userDiv);
-  inp.value = "";
-  box.scrollTop = box.scrollHeight;
+// [SỬA] Chuẩn hóa chữ (bỏ dấu, thường hóa) để so khớp NGUYÊN TỪ.
+// Trước đây dùng ql.includes("a") nên chữ "a" nằm trong "ai", "hạng"... đều khớp => luôn trả lời học phí.
+const chatNorm = s => String(s == null ? '' : s)
+  .replace(/[đĐ]/g, 'd')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9\s]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
 
-  const ql = q.toLowerCase();
-const rules = [
+// Thứ tự rất quan trọng: luật cụ thể (hướng dẫn) đặt trước luật chung (học phí).
+const CHAT_RULES = [
+  {
+    keys: ["sử dụng", "hướng dẫn"],
+    ans: `<b>Hướng dẫn dùng AI Website:</b><br>
+1. <b>Tra cứu:</b> <b style="color:#0056b3">Nhập Excel</b> ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
+2. <b>Xếp lượt thi</b> cho danh sách đã tô<br>
+3. <b>Tool Kết file</b> ➔ Nạp danh sách điểm sát hạch ➔ <b style="color:#0056b3">Xuất file XML/Excel</b><br>
+4. <b>Dò hồ sơ đơn vị/đầu mối:</b> Nhập Excel ➔ Thêm tên đơn vị/đầu mối ➔ Chọn tên ➔ Tích Chế Độ Nhanh ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
+5. <b>Zalo hỗ trợ:</b> <a href="https://zalo.me" target="_blank" rel="noopener" style="color:#d93025; font-weight:bold; text-decoration:none">058.34.888.79</a>`
+  },
   {
     keys: ["giá", "học phí", "a1", "a"],
     ans: `<b>Học phí trọn gói:</b><br>
@@ -331,25 +347,32 @@ const rules = [
     ans: `<b>Lịch học & thi:</b><br>
 • Khai giảng: <b style="color:#0056b3">Thứ 2 hàng tuần</b><br>
 • Sát hạch: Dự kiến ngày <b style="color:#d93025">15 hàng tháng</b>`
-  },
-  {
-    keys: ["sử dụng"],
-    ans: `<b>Hướng dẫn dùng AI Website:</b><br>
-1. <b>Tra cứu:</b> <b style="color:#0056b3">Nhập Excel</b> ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
-2. <b>Xếp lượt thi</b> cho danh sách đã tô<br>
-3. <b>Tool Kết file</b> ➔ Nạp danh sách điểm sát hạch ➔ <b style="color:#0056b3">Xuất file XML/Excel</b><br>
-4. <b>Dò hồ sơ đơn vị/đầu mối: </b>Nhập Excel</b> ➔ Thêm tên đơn vị/đầu mối ➔ Chọn tên ➔ Tích Chế Độ Nhanh ➔ Bấm <b style="color:#0056b3">Micro</b> đọc tên hoặc <b style="color:#0056b3">Nhập</b> để tra hồ sơ ➔ Chọn <b style="color:#0056b3">Xuất Excel</b><br>
-5. <b>Zalo hỗ trợ:</b> <a href="https://zalo.me" target="_blank" style="color:#d93025; font-weight:bold; text-decoration:none">058.34.888.79</a>`
   }
-]
+];
 
+function sendAI() {
+  const inp = document.getElementById("aiInput");
+  const box = document.getElementById("aiMsgs");
+  if (!inp || !box) return;
+  const q = inp.value.trim();
+  if (!q) return;
 
+  const userDiv = document.createElement("div");
+  userDiv.className = "msg usr";
+  userDiv.textContent = q;
+  box.appendChild(userDiv);
+  inp.value = "";
+  box.scrollTop = box.scrollHeight;
 
-
-const matched = rules.find(r => r.keys.some(k => ql.includes(k)));
-let ans = matched 
-  ? matched.ans 
-  : "Vui lòng để lại <b>Họ tên + SĐT</b>, chuyên viên sẽ liên hệ tư vấn ngay ạ!";
+  // So khớp theo NGUYÊN TỪ/CỤM TỪ: bọc dấu cách hai đầu rồi mới tìm
+  const hay = ' ' + chatNorm(q) + ' ';
+  const matched = CHAT_RULES.find(r => r.keys.some(k => {
+    const nk = chatNorm(k);
+    return nk && hay.includes(' ' + nk + ' ');
+  }));
+  const ans = matched
+    ? matched.ans
+    : "Vui lòng để lại <b>Họ tên + SĐT</b>, chuyên viên sẽ liên hệ tư vấn ngay ạ!";
 
   setTimeout(() => {
     const botDiv = document.createElement("div");

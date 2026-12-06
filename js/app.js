@@ -358,7 +358,7 @@ document.addEventListener('keydown',e=>{
 // --- XÓA DỮ LIỆU PHIÊN LÀM VIỆC ---
 document.getElementById('btnClearSession')?.addEventListener('click', () => {
   // 1. Hiện hộp thoại hỏi xác nhận để tránh bấm nhầm mất dữ liệu
-  const xacNhan = confirm('Bạn có chắc chắn muốn xóa toàn bộ dữ liệu phiên làm việc hiện tại không?');
+  const xacNhan = confirm('Bạn có chắc chắn muốn xóa toàn bộ dữ liệu phiên làm việc hiện tại không?\n(Gồm cả danh sách xếp lượt thi)');
   if (!xacNhan) return;
 
   // 2. Xóa các biến lưu trạng thái trên RAM (dựa theo biến trong app.js của bạn)
@@ -366,9 +366,13 @@ document.getElementById('btnClearSession')?.addEventListener('click', () => {
   if (typeof mgrPaintingRows !== 'undefined') mgrPaintingRows.clear();
   if (typeof nameEntries !== 'undefined') nameEntries.length = 0;
 
-  // 3. Chỉ xóa dữ liệu phiên dò (khóa 'dohs').
+  // 3. Chỉ xóa dữ liệu phiên làm việc: phiên dò ('dohs') VÀ hàng chờ thi ('dohsQueue2').
   //    Giữ lại Gemini API key, giao diện Sáng/Tối và giọng đọc đã chọn để không phải nhập lại.
-  try { localStorage.removeItem('dohs'); sessionStorage.clear(); } catch (e) {}
+  try {
+    localStorage.removeItem('dohs');
+    localStorage.removeItem('dohsQueue2');
+    sessionStorage.clear();
+  } catch (e) {}
 
   // 4. Tải lại trang để giao diện sạch sẽ hoàn toàn như mới mở
   location.reload();
@@ -376,6 +380,9 @@ document.getElementById('btnClearSession')?.addEventListener('click', () => {
 
 
 // === LƯU / TẢI ===
+// [SỬA] Trước đây lỗi khi lưu bị nuốt im lặng (vd. file quá lớn vượt hạn mức localStorage).
+// Giờ báo cho người dùng biết MỘT lần để họ kịp xuất Excel sao lưu.
+let saveFailShown=false;
 function save(){
   try{
     localStorage.setItem('dohs',JSON.stringify({
@@ -387,7 +394,13 @@ function save(){
       autoPin,autoMicStep2,handsFree,soundMode,mgrOn,
       missing,log
     }));
-  }catch(e){}
+    saveFailShown=false;
+  }catch(e){
+    const text='⚠️ KHÔNG LƯU ĐƯỢC vào trình duyệt (bộ nhớ đầy hoặc bị chặn). Nếu tải lại trang sẽ mất dữ liệu. Hãy bấm "Xuất Excel" để sao lưu ngay.';
+    const m=$('msg');
+    if(m)m.textContent=text;
+    if(!saveFailShown){saveFailShown=true;try{alert(text);}catch(x){}}
+  }
 }
 
 function updateFileUI(){
@@ -492,6 +505,14 @@ function load(){
 
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
+  // [SỬA] Hàng chờ thi (Tab 2) nhận diện thí sinh theo số dòng của file cũ.
+  // Nạp file mới mà giữ hàng chờ cũ sẽ hiện nhầm người / chặn nhầm người mới, nên hỏi rồi dọn.
+  if(typeof hasQueueData==='function'&&hasQueueData()){
+    if(!confirm('Đang có danh sách xếp lượt thi ở Tab 2.\nNạp file mới sẽ XÓA danh sách xếp lượt đó (vì số dòng của file cũ không còn đúng).\n\nTiếp tục nạp file mới?')){
+      e.target.value='';
+      return;
+    }
+  }
   try{
     let wb;
     if(/\.csv$/i.test(f.name)){
@@ -504,6 +525,7 @@ $('file').addEventListener('change',async e=>{
     fileName=f.name;
     colManual=false;hdrManual=false;
     foundRows.clear();rowManagers={};pendingMgrRow=null;lastSpotlightRow=null;undoStack=[];
+    if(typeof clearQueueSilently==='function')clearQueueSilently();
     updateUndoBtn();updateSpotlight(null);updateStep2UI();
     populateColSelect();
     const autoHdr=detectHeaderCount(+$('col').value||0);
