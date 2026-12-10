@@ -92,7 +92,7 @@ body{
   padding:12px 14px;margin-bottom:12px;
 }
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.card h2{font-size:12.5px;margin:0;color:black;text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+.card h2{font-size:12.5px;margin:0;color:var(--tx);text-transform:uppercase;letter-spacing:.03em;font-weight:700}
 .row{display:flex;gap:8px;align-items:center}
 
 input[type=text],select{
@@ -206,6 +206,11 @@ li .x{padding:3px 8px;background:transparent;color:var(--mut);border:1px solid v
 .live-banner .badge-paint{
   padding:2px 7px;border-radius:4px;background:#111827;color:#fde047;
   font-size:11px;font-weight:700;white-space:nowrap;
+}
+.live-banner.err {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
 }
 
 .progress-wrap{display:flex;align-items:center;gap:10px;margin-bottom:8px}

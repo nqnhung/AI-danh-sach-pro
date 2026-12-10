@@ -790,7 +790,7 @@ function unmarkRow(rowIdx){
   if(pendingMgrRow===rowIdx){pendingMgrRow=null;updateStep2UI();}
   save();render();updateLiveHighlights();
   if(lastSpotlightRow===rowIdx)updateSpotlight(rowIdx);
-  setLiveBanner('idle','Đã bỏ tô màu: '+rowLabel(rowIdx));
+  setLiveBanner('err','Đã bỏ tô màu: '+rowLabel(rowIdx));
 }
 
 function splitStudentAndManager(raw){
@@ -1003,7 +1003,7 @@ function updateProgressBar(){
 // === BẢNG LIVE ===
 function setLiveBanner(state,text){
   const b=$('liveBanner'),dot=$('liveDot'),badge=$('livePaintBadge');
-  b.classList.remove('painting','done','waiting-mgr');
+  b.classList.remove('painting','done','waiting-mgr', 'err');
   dot.classList.remove('busy');
   badge.classList.add('hide');
   $('liveBannerText').textContent=text;
@@ -1014,6 +1014,8 @@ function setLiveBanner(state,text){
     badge.classList.remove('hide');
   }else if(state==='done'){
     b.classList.add('done');
+  }else if(state==='err'){
+    b.classList.add('err');
   }
 }
 
@@ -1250,7 +1252,7 @@ $('reset').onclick=()=>{
   $('result').innerHTML='';
   updateUndoBtn();updateSpotlight(null);
   updateStep2UI();save();render();renderLiveTable();renderQuickManagers();
-  setLiveBanner('idle','Đã làm mới trạng thái tô màu và người quản lý.');
+  setLiveBanner('err','Đã làm mới trạng thái tô màu và người quản lý.');
 };
 
 // === XUẤT FILE ===
